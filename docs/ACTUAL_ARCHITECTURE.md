@@ -20,6 +20,78 @@ Six independently built backend processes own six databases on one SQL Server in
 The gateway and two frontends remain separate applications. No monolithic replacement
 or external service publication was performed.
 
+## Microservices Architecture Diagram
+
+```mermaid
+graph TD
+    subgraph CLIENT["Client Tier"]
+        CustomerWeb["Customer Web (Next.js, :3001)"]
+        AdminDashboard["Admin Dashboard (Next.js, :3000)"]
+    end
+
+    subgraph GATEWAY_LAYER["API Gateway Tier"]
+        Gateway["API Gateway (FastAPI / httpx, :8080)\nDynamic /api/v1 routing · CORS · X-Correlation-ID · /health"]
+    end
+
+    subgraph SERVICES["Microservices Tier (FastAPI + SQLAlchemy)"]
+        UserService["User Service (:8001)"]
+        HotelService["Hotel Service (:8000)"]
+        RoomService["Room Service (:8002)"]
+        BookingService["Booking Service (:8003)"]
+        PaymentService["Payment Service (:8004)"]
+        NotificationService["Notification Service (:8005)"]
+    end
+
+    subgraph BROKER["Message Broker Tier"]
+        RabbitMQ[("RabbitMQ (:5672 / :15672)\nnotification.* + DLQ")]
+    end
+
+    subgraph DATA["Data Tier (SQL Server, :1433)"]
+        DB_User[("user_service")]
+        DB_Hotel[("hotel_service")]
+        DB_Room[("room_service")]
+        DB_Booking[("booking_service")]
+        DB_Payment[("payment_service")]
+        DB_Notification[("notification_service")]
+    end
+
+    subgraph EXTERNAL["External Tier"]
+        EmailTransport["SMTP / Mock Email"]
+    end
+
+    CustomerWeb -->|"@repo/api-client (HTTP)"| Gateway
+    AdminDashboard -->|"@repo/api-client (HTTP)"| Gateway
+
+    Gateway -->|"/auth, /users, /admin"| UserService
+    Gateway -->|"/hotels"| HotelService
+    Gateway -->|"/rooms, /room-types, /hotels/:id/rooms"| RoomService
+    Gateway -->|"/bookings"| BookingService
+    Gateway -->|"/payments"| PaymentService
+    Gateway -->|"/notifications"| NotificationService
+
+    RoomService -->|"HTTP (ownership)"| HotelService
+    RoomService -->|"HTTP (overlap, X-Internal-Service-Secret)"| BookingService
+    BookingService -->|"HTTP (price)"| RoomService
+    BookingService -->|"HTTP (detail)"| HotelService
+    PaymentService -->|"HTTP (read/confirm, X-Internal-Service-Secret)"| BookingService
+
+    BookingService -->|"Async events"| RabbitMQ
+    PaymentService -->|"Async events"| RabbitMQ
+    RabbitMQ -->|"Consume events"| NotificationService
+
+    BookingService -.->|"REST fallback (X-Internal-Secret)"| NotificationService
+    PaymentService -.->|"REST fallback (X-Internal-Secret)"| NotificationService
+
+    UserService --> DB_User
+    HotelService --> DB_Hotel
+    RoomService --> DB_Room
+    BookingService --> DB_Booking
+    PaymentService --> DB_Payment
+    NotificationService --> DB_Notification
+
+    NotificationService --> EmailTransport
+```
+
 ## Contracts and Golden Flow
 
 1. `/api/v1/auth/login` accepts `ten_dang_nhap_hoac_email` and `mat_khau`; User signs JWT.

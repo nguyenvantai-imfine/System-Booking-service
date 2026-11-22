@@ -10,7 +10,7 @@ luồng tìm phòng, checkout/OTP, E-ticket, ảnh QR và lịch sử booking. L
 tối ưu ảnh, 0 lỗi. Booking 28 và các bản ghi liên quan được giữ nguyên.
 Build được kiểm chứng trên host phục hồi snapshot với legacy builder; môi trường
 Linux sạch/BuildKit mặc định chưa được chứng nhận. Chi tiết giới hạn và bằng chứng:
-[bàn giao V6](docs/AI_V4_HANDOVER.md) và [ma trận chức năng](docs/AS_IS_FUNCTION_MATRIX.md).
+[kiến trúc hiện tại](docs/ACTUAL_ARCHITECTURE.md) và [ma trận chức năng](docs/AS_IS_FUNCTION_MATRIX.md).
 
 | Thành phần | Port mặc định |
 |---|---:|
@@ -65,11 +65,9 @@ cũ dùng database từ `.env` của service; dùng các runner đã cô lập �
 
 ## Tài liệu
 
-- [Kiến trúc hiện tại, luồng nghiệp vụ và giới hạn giao dịch](docs/ACTUAL_ARCHITECTURE.md)
+- [Kiến trúc hiện tại, sơ đồ Microservices, luồng nghiệp vụ và giới hạn giao dịch](docs/ACTUAL_ARCHITECTURE.md)
+- [Ma trận chức năng và phạm vi kiểm thử](docs/AS_IS_FUNCTION_MATRIX.md)
 - [Docker runbook, cấu hình, migrations, chạy từng service và demo](docs/DOCKER_RUNBOOK.md)
-- [Trạng thái triển khai / checkpoint](docs/AI_IMPLEMENTATION_STATUS.md)
-- [Bàn giao, bằng chứng kiểm thử và vấn đề còn lại](docs/AI_FINAL_HANDOVER.md)
-- [Bàn giao V4 và bằng chứng Docker hiện tại](docs/AI_V4_HANDOVER.md)
 
 Mỗi backend có `/docs` và `/health`. API nghiệp vụ đi qua Gateway `/api/v1`.
 Notification dùng OpenAPI `/api/v1/openapi.json`; Gateway không gộp toàn bộ Swagger.

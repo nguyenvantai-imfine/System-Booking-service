@@ -3,7 +3,7 @@
 V6 validated on 2026-11-17: all nine application images rebuild from current source
 and run via the recovered-base/legacy-builder path. The 24-group Docker regression,
 8 additional lifecycle groups, 9 Admin UI mutations, Customer Golden Flow and
-isolated SQL/RabbitMQ persistence check pass. See [current handover](AI_V4_HANDOVER.md).
+isolated SQL/RabbitMQ persistence check pass. See [function matrix](AS_IS_FUNCTION_MATRIX.md) and [architecture](ACTUAL_ARCHITECTURE.md).
 No original data, booking 28 or its children, dotenv files or volumes are removed.
 
 The official Python registry manifest is reachable and images report linux/amd64.
@@ -56,7 +56,7 @@ initializer exits 0, and 24 Docker API acceptance check groups pass with mock em
 The host needed recovery of corrupt unpacked base snapshots and the legacy builder.
 Default BuildKit still has the recorded host EOF limitation. V5 Chrome E2E passed
 after host resources improved and two browser-script defects were corrected.
-Latest evidence and limitations: [V4 handover](AI_V4_HANDOVER.md).
+Latest scope and limitations: [function matrix](AS_IS_FUNCTION_MATRIX.md) and [architecture](ACTUAL_ARCHITECTURE.md).
 
 V5 distinguishes **current runtime PASS** from **supported-host rebuild PASS**:
 all nine application images rebuilt under separate verification tags; Room and
@@ -69,8 +69,6 @@ recovered-base/legacy-builder environment, not an untested clean Linux/BuildKit 
 Final verification commands also include:
 
 ```powershell
-python test/check_release_content.py
-python test/check_release_content.py --staged
 npm install --prefix logs/v4-browser playwright@1.65.1 --no-audit --no-fund
 python test/run_isolated_acceptance.py --allow-test-writes --docker --browser
 ```

@@ -30,8 +30,9 @@ No feature is inferred from a typical hotel system or an unspecified course rubr
 
 V6 adds `test/run_functional_closure.py` and `test/check_admin_actions.cjs` to the
 existing regression runners. PASS describes the assertions above, not all possible
-inputs or production SMTP/payment. See [handover](AI_V4_HANDOVER.md) for evidence,
-remaining image warnings, distributed consistency limits and Git release receipt.
+inputs or production SMTP/payment. See [architecture](ACTUAL_ARCHITECTURE.md) and
+[Docker runbook](DOCKER_RUNBOOK.md) for architecture, distributed consistency limits,
+and reproduction commands.
 
 ## Defects traced in V4
 
