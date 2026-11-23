@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader, TableRegion, Dialog } from "@/components/AdminUI";
+
 import { useState, useEffect, useCallback } from "react";
 import {
   Search,
@@ -389,7 +391,7 @@ export default function HotelsPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="admin-page" data-page="Hotels">
       {/* ── Toast Notification ─────────────────────────────────────────────── */}
       {toast && (
         <div
@@ -407,7 +409,7 @@ export default function HotelsPage() {
           <span>{toast.message}</span>
           <button
             onClick={() => setToast(null)}
-            className="ml-2 text-gray-400 hover:text-gray-600"
+            className="ml-2 text-gray-400 hover:text-gray-600" aria-label="Đóng"
           >
             <X className="w-4 h-4" />
           </button>
@@ -415,43 +417,16 @@ export default function HotelsPage() {
       )}
 
       {/* ── Header Title & Stats ───────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
-            Quản Lý Khách Sạn
-          </h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Kết nối trực tiếp API Hotel Service • Tổng số:{" "}
-            <span className="font-semibold text-gray-900">{hotels.length}</span>{" "}
-            khách sạn
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={fetchHotels}
-            disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 transition-colors shadow-sm disabled:opacity-50"
-            title="Làm mới dữ liệu"
-          >
-            <RefreshCw
-              className={`w-4 h-4 ${loading ? "animate-spin text-blue-600" : ""}`}
-            />
-            <span className="hidden sm:inline">Làm mới</span>
-          </button>
-
-          <button
+      <PageHeader title="Quản lý khách sạn" description="Theo dõi danh mục, thông tin và trạng thái hoạt động của khách sạn."><button
             onClick={() => {
               setFormError(null);
               setIsAddModalOpen(true);
             }}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition-colors shadow-sm shadow-blue-500/20"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition-colors shadow-sm shadow-indigo-500/20"
           >
             <Plus className="w-4 h-4" />
             <span>Thêm Khách Sạn</span>
-          </button>
-        </div>
-      </div>
+          </button></PageHeader>
 
       {/* ── Error Banner ───────────────────────────────────────────────────── */}
       {error && (
@@ -470,7 +445,7 @@ export default function HotelsPage() {
       )}
 
       {/* ── Filter Bar & Actions ───────────────────────────────────────────── */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-5 space-y-4">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-5 space-y-4 admin-toolbar">
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
           {/* Ô Tìm kiếm với Debounce 400ms */}
           <div className="relative flex-1">
@@ -480,12 +455,12 @@ export default function HotelsPage() {
               placeholder="Tìm theo tên khách sạn, địa chỉ, người liên hệ..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-gray-50/60 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-gray-50/60 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all" aria-label="Tìm theo tên khách sạn, địa chỉ, người liên hệ..."
             />
             {searchTerm && (
               <button
                 onClick={() => setSearchTerm("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600" aria-label="Đóng"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -499,7 +474,7 @@ export default function HotelsPage() {
               <select
                 value={cityFilter}
                 onChange={(e) => setCityFilter(e.target.value)}
-                className="bg-transparent text-sm text-gray-700 font-medium focus:outline-none cursor-pointer"
+                className="bg-transparent text-sm text-gray-700 font-medium focus:outline-none cursor-pointer" aria-label="Tất cả thành phố"
               >
                 <option value="all">Tất cả thành phố</option>
                 <option value="Hà Nội">Hà Nội</option>
@@ -517,7 +492,7 @@ export default function HotelsPage() {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-transparent text-sm text-gray-700 font-medium focus:outline-none cursor-pointer"
+                className="bg-transparent text-sm text-gray-700 font-medium focus:outline-none cursor-pointer" aria-label="Tất cả trạng thái"
               >
                 <option value="all">Tất cả trạng thái</option>
                 <option value="HOAT_DONG">Hoạt động</option>
@@ -546,7 +521,7 @@ export default function HotelsPage() {
           <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
             <span className="text-sm font-medium text-gray-600">
               Đang chọn:{" "}
-              <span className="font-semibold text-blue-600">
+              <span className="font-semibold text-indigo-600">
                 {selectedHotels.size}
               </span>{" "}
               khách sạn
@@ -591,11 +566,11 @@ export default function HotelsPage() {
 
       {/* ── Table Data ─────────────────────────────────────────────────────── */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="overflow-x-auto">
+        <TableRegion label="Bảng quản lý khách sạn">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-gray-50/80 border-b border-gray-100 text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                <th className="px-4 py-3.5 w-12 text-center">
+                <th className="px-4 py-3.5 w-12 text-center" scope="col">
                   <input
                     type="checkbox"
                     checked={
@@ -603,14 +578,14 @@ export default function HotelsPage() {
                       selectedHotels.size === sortedHotels.length
                     }
                     onChange={(e) => handleSelectAll(e.target.checked)}
-                    className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" aria-label="Chọn khách sạn"
                   />
                 </th>
 
                 <th
-                  onClick={() => handleSort("ten_khach_san")}
-                  className="px-4 py-3.5 cursor-pointer hover:text-blue-600 select-none"
-                >
+
+                  className="px-4 py-3.5 cursor-pointer hover:text-indigo-600 select-none" scope="col"
+                ><button type="button" onClick={() => handleSort("ten_khach_san")} className="flex w-full items-center gap-1.5 text-left">
                   <div className="flex items-center gap-1.5">
                     <span>Khách Sạn</span>
                     {sortField === "ten_khach_san" &&
@@ -620,14 +595,14 @@ export default function HotelsPage() {
                         <ChevronDown className="w-3.5 h-3.5" />
                       ))}
                   </div>
-                </th>
+                </button></th>
 
-                <th className="px-4 py-3.5">Liên hệ</th>
+                <th className="px-4 py-3.5" scope="col">Liên hệ</th>
 
                 <th
-                  onClick={() => handleSort("thanh_pho")}
-                  className="px-4 py-3.5 cursor-pointer hover:text-blue-600 select-none"
-                >
+
+                  className="px-4 py-3.5 cursor-pointer hover:text-indigo-600 select-none" scope="col"
+                ><button type="button" onClick={() => handleSort("thanh_pho")} className="flex w-full items-center gap-1.5 text-left">
                   <div className="flex items-center gap-1.5">
                     <span>Địa Điểm</span>
                     {sortField === "thanh_pho" &&
@@ -637,12 +612,12 @@ export default function HotelsPage() {
                         <ChevronDown className="w-3.5 h-3.5" />
                       ))}
                   </div>
-                </th>
+                </button></th>
 
                 <th
-                  onClick={() => handleSort("trang_thai")}
-                  className="px-4 py-3.5 cursor-pointer hover:text-blue-600 select-none"
-                >
+
+                  className="px-4 py-3.5 cursor-pointer hover:text-indigo-600 select-none" scope="col"
+                ><button type="button" onClick={() => handleSort("trang_thai")} className="flex w-full items-center gap-1.5 text-left">
                   <div className="flex items-center gap-1.5">
                     <span>Trạng Thái</span>
                     {sortField === "trang_thai" &&
@@ -652,12 +627,12 @@ export default function HotelsPage() {
                         <ChevronDown className="w-3.5 h-3.5" />
                       ))}
                   </div>
-                </th>
+                </button></th>
 
                 <th
-                  onClick={() => handleSort("ngay_tao")}
-                  className="px-4 py-3.5 cursor-pointer hover:text-blue-600 select-none"
-                >
+
+                  className="px-4 py-3.5 cursor-pointer hover:text-indigo-600 select-none" scope="col"
+                ><button type="button" onClick={() => handleSort("ngay_tao")} className="flex w-full items-center gap-1.5 text-left">
                   <div className="flex items-center gap-1.5">
                     <span>Ngày Tạo</span>
                     {sortField === "ngay_tao" &&
@@ -667,9 +642,9 @@ export default function HotelsPage() {
                         <ChevronDown className="w-3.5 h-3.5" />
                       ))}
                   </div>
-                </th>
+                </button></th>
 
-                <th className="px-4 py-3.5 text-right pr-6">Hành Động</th>
+                <th className="px-4 py-3.5 text-right pr-6" scope="col">Hành Động</th>
               </tr>
             </thead>
 
@@ -712,7 +687,7 @@ export default function HotelsPage() {
                 <tr>
                   <td colSpan={7} className="px-4 py-16 text-center">
                     <div className="max-w-sm mx-auto flex flex-col items-center">
-                      <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-4">
+                      <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mb-4">
                         <Building2 className="w-7 h-7" />
                       </div>
                       <h3 className="text-base font-semibold text-gray-900">
@@ -722,13 +697,7 @@ export default function HotelsPage() {
                         Không tìm thấy khách sạn phù hợp với tiêu chí lọc, hoặc
                         CSDL chưa có dữ liệu.
                       </p>
-                      <button
-                        onClick={() => setIsAddModalOpen(true)}
-                        className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition-colors shadow-sm"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Thêm Khách Sạn Đầu Tiên
-                      </button>
+
                     </div>
                   </td>
                 </tr>
@@ -746,13 +715,13 @@ export default function HotelsPage() {
                         onChange={() =>
                           handleSelectHotel(hotel.id_khach_san)
                         }
-                        className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        className="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" aria-label="Chọn khách sạn"
                       />
                     </td>
 
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-blue-50/80 border border-blue-100 flex items-center justify-center flex-shrink-0 text-blue-600 overflow-hidden">
+                        <div className="w-10 h-10 rounded-xl bg-indigo-50/80 border border-indigo-100 flex items-center justify-center flex-shrink-0 text-indigo-600 overflow-hidden">
                           {hotel.anh_dai_dien ? (
                             <img
                               src={hotel.anh_dai_dien}
@@ -764,7 +733,7 @@ export default function HotelsPage() {
                           )}
                         </div>
                         <div>
-                          <div className="font-semibold text-gray-900 group-hover:text-blue-600 transition-colors">
+                          <div className="font-semibold text-gray-900 group-hover:text-indigo-600 transition-colors">
                             {hotel.ten_khach_san}
                           </div>
                           <div className="text-xs text-gray-400 mt-0.5">
@@ -831,8 +800,8 @@ export default function HotelsPage() {
                           onClick={() =>
                             handleOpenDetail(hotel.id_khach_san)
                           }
-                          className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Xem chi tiết"
+                          className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                          title="Xem chi tiết" aria-label="Xem chi tiết"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
@@ -848,7 +817,7 @@ export default function HotelsPage() {
                             }
                             disabled={actionLoading}
                             className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
-                            title="Kích hoạt hoạt động"
+                            title="Kích hoạt hoạt động" aria-label="Kích hoạt hoạt động"
                           >
                             <Check className="w-4 h-4" />
                           </button>
@@ -865,7 +834,7 @@ export default function HotelsPage() {
                             }
                             disabled={actionLoading}
                             className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-                            title="Tạm dừng / Ẩn khách sạn"
+                            title="Tạm dừng / Ẩn khách sạn" aria-label="Tạm dừng / Ẩn khách sạn"
                           >
                             <EyeOff className="w-4 h-4" />
                           </button>
@@ -882,7 +851,7 @@ export default function HotelsPage() {
                           }
                           disabled={actionLoading}
                           className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
-                          title="Xóa mềm khách sạn"
+                          title="Xóa mềm khách sạn" aria-label="Xóa mềm khách sạn"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -893,13 +862,12 @@ export default function HotelsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableRegion>
       </div>
 
       {/* ── Modal Thêm Mới Khách Sạn ────────────────────────────────────────── */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-gray-100 animate-in zoom-in-95">
+        <Dialog label="Thêm khách sạn" onClose={() => setIsAddModalOpen(false)} className="rounded-2xl  max-w-xl w-full  border border-gray-100  -95">
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-gray-900">
@@ -911,7 +879,7 @@ export default function HotelsPage() {
               </div>
               <button
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100"
+                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100" aria-label="Đóng"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -926,7 +894,7 @@ export default function HotelsPage() {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5" htmlFor="hotels-field-0">
                   Tên Khách Sạn <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -937,13 +905,13 @@ export default function HotelsPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, ten_khach_san: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                  className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none" id="hotels-field-0"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5" htmlFor="hotels-field-1">
                     Email Khách Sạn
                   </label>
                   <input
@@ -956,12 +924,12 @@ export default function HotelsPage() {
                         email_khach_san: e.target.value,
                       })
                     }
-                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none" id="hotels-field-1"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5" htmlFor="hotels-field-2">
                     Số Điện Thoại
                   </label>
                   <input
@@ -974,14 +942,14 @@ export default function HotelsPage() {
                         sdt_khach_san: e.target.value,
                       })
                     }
-                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none" id="hotels-field-2"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5" htmlFor="hotels-field-3">
                     Tỉnh / Thành Phố
                   </label>
                   <select
@@ -989,7 +957,7 @@ export default function HotelsPage() {
                     onChange={(e) =>
                       setFormData({ ...formData, thanh_pho: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none bg-white cursor-pointer"
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none bg-white cursor-pointer" id="hotels-field-3"
                   >
                     <option value="Hà Nội">Hà Nội</option>
                     <option value="Hồ Chí Minh">TP. Hồ Chí Minh</option>
@@ -1003,7 +971,7 @@ export default function HotelsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5" htmlFor="hotels-field-4">
                     Quận / Huyện
                   </label>
                   <input
@@ -1013,13 +981,13 @@ export default function HotelsPage() {
                     onChange={(e) =>
                       setFormData({ ...formData, quan_huyen: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none" id="hotels-field-4"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5" htmlFor="hotels-field-5">
                   Địa Chỉ Cụ Thể (Số nhà, đường)
                 </label>
                 <input
@@ -1029,13 +997,13 @@ export default function HotelsPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, dia_chi: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                  className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none" id="hotels-field-5"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-gray-100">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5" htmlFor="hotels-field-6">
                     Người Quản Lý / Đại Diện
                   </label>
                   <input
@@ -1048,12 +1016,12 @@ export default function HotelsPage() {
                         ten_nguoi_lien_he: e.target.value,
                       })
                     }
-                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none" id="hotels-field-6"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5" htmlFor="hotels-field-7">
                     SĐT Người Quản Lý
                   </label>
                   <input
@@ -1066,7 +1034,7 @@ export default function HotelsPage() {
                         sdt_nguoi_lien_he: e.target.value,
                       })
                     }
-                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none" id="hotels-field-7"
                   />
                 </div>
               </div>
@@ -1084,7 +1052,7 @@ export default function HotelsPage() {
                 <button
                   type="submit"
                   disabled={submittingAdd}
-                  className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-sm disabled:opacity-50"
+                  className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors shadow-sm disabled:opacity-50"
                 >
                   {submittingAdd && (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -1095,14 +1063,12 @@ export default function HotelsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* ── Modal Xem Chi Tiết Khách Sạn ───────────────────────────────────── */}
       {isDetailModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-100">
+        <Dialog label="Chi tiết khách sạn" onClose={() => setIsDetailModalOpen(false)} className="rounded-2xl  max-w-2xl w-full   border border-gray-100">
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white z-10">
               <div>
                 <h3 className="text-lg font-bold text-gray-900">
@@ -1114,7 +1080,7 @@ export default function HotelsPage() {
               </div>
               <button
                 onClick={() => setIsDetailModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100"
+                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100" aria-label="Đóng"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1122,7 +1088,7 @@ export default function HotelsPage() {
 
             {detailLoading ? (
               <div className="p-12 text-center flex flex-col items-center">
-                <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-3" />
+                <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mb-3" />
                 <p className="text-sm text-gray-500">Đang nạp dữ liệu chi tiết...</p>
               </div>
             ) : selectedDetail ? (
@@ -1187,7 +1153,7 @@ export default function HotelsPage() {
                       {selectedDetail.danh_muc_tien_ich.map((dm) => (
                         <span
                           key={dm.id_danh_muc}
-                          className="px-3 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium"
+                          className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium"
                         >
                           {dm.ten_danh_muc}
                         </span>
@@ -1229,14 +1195,12 @@ export default function HotelsPage() {
                 Đóng
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* ── Modal Xác Nhận Xóa Mềm ─────────────────────────────────────────── */}
       {deleteConfirm.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 text-center border border-gray-100 animate-in zoom-in-95">
+        <Dialog label="Xác nhận xóa khách sạn" onClose={() => setDeleteConfirm({ isOpen: false })} className="rounded-2xl shadow-xl max-w-md w-full p-6 text-center border border-gray-100  -95">
             <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
               <Trash2 className="w-6 h-6" />
             </div>
@@ -1277,8 +1241,7 @@ export default function HotelsPage() {
                 <span>{actionLoading ? "Đang xóa..." : "Xác nhận xóa"}</span>
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

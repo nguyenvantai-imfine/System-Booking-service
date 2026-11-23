@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader, TableRegion, Dialog } from "@/components/AdminUI";
+
 import { useEffect, useState, useCallback, useMemo } from "react";
 import {
   Search,
@@ -21,7 +23,7 @@ import {
   SlidersHorizontal,
   Layers,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
+import { apiClient, getApiErrorMessage } from "@/lib/api";
 import type {
   PhongItem,
   TrangThaiPhong,
@@ -87,6 +89,7 @@ export default function RoomsPage() {
   // Modal tạo hàng loạt phòng (Batch Create)
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [batchForm, setBatchForm] = useState<{
     hotel_id: number;
     type_id: number;
@@ -243,7 +246,7 @@ export default function RoomsPage() {
       setRoomsLoadError(null);
     } catch (err: any) {
       const message =
-        err?.data?.detail || "Không thể tải danh sách phòng từ Room Service.";
+        getApiErrorMessage(err, "Không thể tải danh sách phòng từ Room Service.");
       setRoomsLoadError(message);
       setToastMessage({
         type: "error",
@@ -270,7 +273,7 @@ export default function RoomsPage() {
     } catch (err: any) {
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Đổi trạng thái phòng thất bại.",
+        text: getApiErrorMessage(err, "Đổi trạng thái phòng thất bại."),
       });
     }
   };
@@ -288,7 +291,7 @@ export default function RoomsPage() {
     } catch (err: any) {
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Xóa phòng thất bại.",
+        text: getApiErrorMessage(err, "Xóa phòng thất bại."),
       });
     }
   };
@@ -296,6 +299,7 @@ export default function RoomsPage() {
   // Xử lý tạo hàng loạt phòng
   const handleBatchCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!batchRoomTypes.some((roomType) => roomType.id_loai_phong === batchForm.type_id)) {
       setToastMessage({
         type: "error",
@@ -319,9 +323,10 @@ export default function RoomsPage() {
       setIsBatchModalOpen(false);
       fetchRooms();
     } catch (err: any) {
+      setFormError(getApiErrorMessage(err, "Tạo hàng loạt phòng thất bại."));
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Tạo hàng loạt phòng thất bại.",
+        text: getApiErrorMessage(err, "Tạo hàng loạt phòng thất bại."),
       });
     } finally {
       setIsSubmitting(false);
@@ -331,6 +336,7 @@ export default function RoomsPage() {
   // Xử lý tạo loại phòng mới
   const handleCreateRoomType = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     setIsSubmitting(true);
     try {
       await apiClient.createRoomType(newTypeForm.hotel_id, {
@@ -348,9 +354,10 @@ export default function RoomsPage() {
       setIsTypeModalOpen(false);
       setRoomTypesRefreshKey((current) => current + 1);
     } catch (err: any) {
+      setFormError(getApiErrorMessage(err, "Tạo hạng phòng thất bại."));
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Không thể tạo loại phòng mới.",
+        text: getApiErrorMessage(err, "Không thể tạo loại phòng mới."),
       });
     } finally {
       setIsSubmitting(false);
@@ -461,7 +468,20 @@ export default function RoomsPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="admin-page" data-page="Rooms">
+      <PageHeader title="Phòng & hạng phòng" description="Quản lý danh mục phòng, sức chứa và tình trạng khai thác."><button
+              onClick={() => { setFormError(null); setIsTypeModalOpen(true); }}
+              className="flex items-center gap-1.5 px-3.5 py-2 border border-indigo-600 text-indigo-600 hover:bg-indigo-50 rounded-xl text-sm font-semibold transition"
+            >
+              <Layers className="w-4 h-4" />
+              <span>+ Hạng Phòng</span>
+            </button><button
+              onClick={() => { setFormError(null); setIsBatchModalOpen(true); }}
+              className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 shadow-sm transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Sinh Phòng Tự Động</span>
+            </button></PageHeader>
       {/* Toast thông báo */}
       {toastMessage && (
         <div
@@ -469,7 +489,7 @@ export default function RoomsPage() {
             toastMessage.type === "success"
               ? "bg-emerald-50 border-emerald-200 text-emerald-800"
               : "bg-rose-50 border-rose-200 text-rose-800"
-          }`}
+          }`} role="status" aria-live="polite" aria-atomic="true"
         >
           {toastMessage.type === "success" ? (
             <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
@@ -477,14 +497,14 @@ export default function RoomsPage() {
             <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
           )}
           <span>{toastMessage.text}</span>
-          <button onClick={() => setToastMessage(null)} className="ml-2 hover:opacity-75">
+          <button onClick={() => setToastMessage(null)} className="ml-2 hover:opacity-75" aria-label="Đóng">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Bộ lọc và Nút Thao tác */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 admin-toolbar">
         <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
           {/* Ô tìm kiếm */}
           <div className="relative flex-1 w-full lg:max-w-md">
@@ -494,7 +514,7 @@ export default function RoomsPage() {
               placeholder="Tìm theo số phòng, hạng phòng, ghi chú..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white transition"
+              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition" aria-label="Tìm theo số phòng, hạng phòng, ghi chú..."
             />
           </div>
 
@@ -510,7 +530,7 @@ export default function RoomsPage() {
                   setRoomTypeFilter("all");
                   setPage(1);
                 }}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Khách sạn"
               >
                 <option value="all">Tất cả Khách sạn</option>
                 {hotels.map((h) => (
@@ -530,7 +550,7 @@ export default function RoomsPage() {
                   setRoomTypeFilter(e.target.value);
                   setPage(1);
                 }}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Hạng phòng"
               >
                 <option value="all">Tất cả Hạng phòng</option>
                 {roomTypes.map((rt) => (
@@ -548,7 +568,7 @@ export default function RoomsPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Trạng thái"
             >
               <option value="all">Tất cả Trạng thái</option>
               <option value="AVAILABLE">AVAILABLE (Trống)</option>
@@ -567,112 +587,100 @@ export default function RoomsPage() {
               }}
               className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl hover:bg-slate-50 transition"
             >
-              Reset
+              Đặt lại lọc
             </button>
 
             <button
               onClick={fetchRooms}
               title="Làm mới dữ liệu"
-              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition"
+              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition" aria-label="Làm mới dữ liệu"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
             </button>
 
             {/* Nút Tạo Hạng Phòng Mới */}
-            <button
-              onClick={() => setIsTypeModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 border border-blue-600 text-blue-600 hover:bg-blue-50 rounded-xl text-sm font-semibold transition"
-            >
-              <Layers className="w-4 h-4" />
-              <span>+ Hạng Phòng</span>
-            </button>
+
 
             {/* Nút Tạo Hàng Loạt Phòng Vật Lý */}
-            <button
-              onClick={() => setIsBatchModalOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 shadow-sm transition"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Sinh Phòng Tự Động</span>
-            </button>
+
           </div>
         </div>
       </div>
 
       {/* Bảng Quản lý Danh Sách Phòng */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        <TableRegion label="Bảng phòng & hạng phòng" busy={isLoading || searchTerm !== debouncedKeyword}>
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold select-none">
               <tr>
-                <th className="px-5 py-3.5">ID</th>
+                <th className="px-5 py-3.5" scope="col">ID</th>
                 <th
                   className="px-5 py-3.5 cursor-pointer hover:bg-slate-100 transition-colors"
-                  onClick={() => handleSort("hotel")}
-                >
+                   scope="col"
+                ><button type="button" onClick={() => handleSort("hotel")} className="flex w-full items-center gap-1.5 text-left">
                   <div className="flex items-center gap-1">
                     Khách sạn
                     {sortField === "hotel" &&
                       (sortOrder === "asc" ? (
-                        <ChevronUp className="w-4 h-4 text-blue-600" />
+                        <ChevronUp className="w-4 h-4 text-indigo-600" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-blue-600" />
+                        <ChevronDown className="w-4 h-4 text-indigo-600" />
                       ))}
                   </div>
-                </th>
+                </button></th>
                 <th
                   className="px-5 py-3.5 cursor-pointer hover:bg-slate-100 transition-colors"
-                  onClick={() => handleSort("so_phong")}
-                >
+                   scope="col"
+                ><button type="button" onClick={() => handleSort("so_phong")} className="flex w-full items-center gap-1.5 text-left">
                   <div className="flex items-center gap-1">
                     Số phòng
                     {sortField === "so_phong" &&
                       (sortOrder === "asc" ? (
-                        <ChevronUp className="w-4 h-4 text-blue-600" />
+                        <ChevronUp className="w-4 h-4 text-indigo-600" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-blue-600" />
+                        <ChevronDown className="w-4 h-4 text-indigo-600" />
                       ))}
                   </div>
-                </th>
-                <th className="px-5 py-3.5">Hạng phòng</th>
+                </button></th>
+                <th className="px-5 py-3.5" scope="col">Hạng phòng</th>
                 <th
                   className="px-5 py-3.5 cursor-pointer hover:bg-slate-100 transition-colors"
-                  onClick={() => handleSort("price")}
-                >
+                   scope="col"
+                ><button type="button" onClick={() => handleSort("price")} className="flex w-full items-center gap-1.5 text-left">
                   <div className="flex items-center gap-1">
                     Giá / Đêm
                     {sortField === "price" &&
                       (sortOrder === "asc" ? (
-                        <ChevronUp className="w-4 h-4 text-blue-600" />
+                        <ChevronUp className="w-4 h-4 text-indigo-600" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-blue-600" />
+                        <ChevronDown className="w-4 h-4 text-indigo-600" />
                       ))}
                   </div>
-                </th>
-                <th className="px-5 py-3.5">Sức chứa</th>
+                </button></th>
+                <th className="px-5 py-3.5" scope="col">Sức chứa</th>
                 <th
                   className="px-5 py-3.5 cursor-pointer hover:bg-slate-100 transition-colors"
-                  onClick={() => handleSort("status")}
-                >
+                   scope="col"
+                ><button type="button" onClick={() => handleSort("status")} className="flex w-full items-center gap-1.5 text-left">
                   <div className="flex items-center gap-1">
                     Trạng thái
                     {sortField === "status" &&
                       (sortOrder === "asc" ? (
-                        <ChevronUp className="w-4 h-4 text-blue-600" />
+                        <ChevronUp className="w-4 h-4 text-indigo-600" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-blue-600" />
+                        <ChevronDown className="w-4 h-4 text-indigo-600" />
                       ))}
                   </div>
-                </th>
-                <th className="px-5 py-3.5 text-center">Đổi Trạng Thái Nhanh</th>
-                <th className="px-5 py-3.5 text-center">Hành động</th>
+                </button></th>
+                <th className="px-5 py-3.5 text-center" scope="col">Đổi Trạng Thái Nhanh</th>
+                <th className="px-5 py-3.5 text-center" scope="col">Hành động</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
                   <td colSpan={9} className="px-5 py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-blue-500" />
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
                     Đang tải danh sách phòng...
                   </td>
                 </tr>
@@ -726,7 +734,7 @@ export default function RoomsPage() {
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
-                          <Bed className="w-4 h-4 text-blue-600" />
+                          <Bed className="w-4 h-4 text-indigo-600" />
                           <div>
                             <span className="font-bold text-slate-900">
                               {room.so_phong}
@@ -760,12 +768,12 @@ export default function RoomsPage() {
                           onChange={(e) =>
                             handleChangeStatus(room, e.target.value as TrangThaiPhong)
                           }
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label={`Trạng thái phòng ${room.so_phong}`}
                         >
-                          <option value="AVAILABLE">AVAILABLE (Trống)</option>
-                          <option value="OCCUPIED">OCCUPIED (Đang ở)</option>
-                          <option value="MAINTENANCE">MAINTENANCE (Bảo trì)</option>
-                          <option value="INACTIVE">INACTIVE (Tạm ngưng)</option>
+                          <option value="AVAILABLE">Trống</option>
+                          <option value="OCCUPIED">Đang ở</option>
+                          <option value="MAINTENANCE">Bảo trì</option>
+                          <option value="INACTIVE">Tạm ngưng</option>
                         </select>
                       </td>
 
@@ -775,7 +783,7 @@ export default function RoomsPage() {
                           <button
                             onClick={() => handleDeleteRoom(room)}
                             title="Xóa phòng"
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" aria-label="Xóa phòng"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -787,7 +795,7 @@ export default function RoomsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableRegion>
 
         {/* Phân trang */}
         <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
@@ -800,7 +808,7 @@ export default function RoomsPage() {
             <button
               onClick={() => setPage((p) => Math.max(p - 1, 1))}
               disabled={page <= 1 || isLoading}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition" aria-label="Trang trước"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -811,7 +819,7 @@ export default function RoomsPage() {
             <button
               onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
               disabled={page >= totalPages || isLoading}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition" aria-label="Trang sau"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -821,16 +829,15 @@ export default function RoomsPage() {
 
       {/* MODAL TẠO HÀNG LOẠT PHÒNG VẬT LÝ (Batch Create Rooms) */}
       {isBatchModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150">
+        <Dialog feedback={formError} busy={isSubmitting} label="Tạo phòng hàng loạt" onClose={() => setIsBatchModalOpen(false)} className="rounded-2xl  border border-slate-200 max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <Plus className="w-5 h-5 text-blue-600" />
+                <Plus className="w-5 h-5 text-indigo-600" />
                 Sinh Hàng Loạt Phòng Vật Lý
               </h3>
               <button
                 onClick={() => setIsBatchModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600" aria-label="Đóng"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -838,7 +845,7 @@ export default function RoomsPage() {
 
             <form onSubmit={handleBatchCreate} className="space-y-4 text-sm">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-0">
                   Chọn Khách Sạn *
                 </label>
                 <select
@@ -846,7 +853,7 @@ export default function RoomsPage() {
                   onChange={(e) =>
                     setBatchForm({ ...batchForm, hotel_id: Number(e.target.value) })
                   }
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-0"
                 >
                   {hotels.map((h) => (
                     <option key={h.id_khach_san} value={h.id_khach_san}>
@@ -857,7 +864,7 @@ export default function RoomsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-1">
                   Chọn Hạng Phòng *
                 </label>
                 <select
@@ -866,7 +873,7 @@ export default function RoomsPage() {
                   onChange={(e) =>
                     setBatchForm({ ...batchForm, type_id: Number(e.target.value) })
                   }
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-1"
                 >
                   {batchRoomTypes.length === 0 && (
                     <option value={0}>Khách sạn chưa có hạng phòng</option>
@@ -882,7 +889,7 @@ export default function RoomsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-2">
                     Tiền tố (Prefix)
                   </label>
                   <input
@@ -892,11 +899,11 @@ export default function RoomsPage() {
                       setBatchForm({ ...batchForm, prefix: e.target.value })
                     }
                     placeholder="P."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-2"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-3">
                     Tầng (Floor)
                   </label>
                   <input
@@ -906,14 +913,14 @@ export default function RoomsPage() {
                     onChange={(e) =>
                       setBatchForm({ ...batchForm, tang: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-3"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-4">
                     Từ số phòng *
                   </label>
                   <input
@@ -928,11 +935,11 @@ export default function RoomsPage() {
                       })
                     }
                     placeholder="201"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-4"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-5">
                     Đến số phòng *
                   </label>
                   <input
@@ -947,12 +954,12 @@ export default function RoomsPage() {
                       })
                     }
                     placeholder="210"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-5"
                   />
                 </div>
               </div>
 
-              <div className="p-3 bg-blue-50 rounded-xl text-xs text-blue-700">
+              <div className="p-3 bg-indigo-50 rounded-xl text-xs text-indigo-700">
                 Hệ thống sẽ tạo tự động{" "}
                 <strong>
                   {Math.max(0, batchForm.to_number - batchForm.from_number + 1)}
@@ -981,28 +988,26 @@ export default function RoomsPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition"
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition"
                 >
                   {isSubmitting ? "Đang tạo..." : "Xác Nhận Tạo"}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* MODAL TẠO HẠNG PHÒNG MỚI */}
       {isTypeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150">
+        <Dialog feedback={formError} busy={isSubmitting} label="Thêm hạng phòng" onClose={() => setIsTypeModalOpen(false)} className="rounded-2xl  border border-slate-200 max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <Layers className="w-5 h-5 text-blue-600" />
+                <Layers className="w-5 h-5 text-indigo-600" />
                 Thêm Mới Hạng Phòng
               </h3>
               <button
                 onClick={() => setIsTypeModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600" aria-label="Đóng"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1010,7 +1015,7 @@ export default function RoomsPage() {
 
             <form onSubmit={handleCreateRoomType} className="space-y-4 text-sm">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-6">
                   Thuộc Khách Sạn *
                 </label>
                 <select
@@ -1021,7 +1026,7 @@ export default function RoomsPage() {
                       hotel_id: Number(e.target.value),
                     })
                   }
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-6"
                 >
                   {hotels.map((h) => (
                     <option key={h.id_khach_san} value={h.id_khach_san}>
@@ -1032,7 +1037,7 @@ export default function RoomsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-7">
                   Tên Hạng Phòng *
                 </label>
                 <input
@@ -1046,13 +1051,13 @@ export default function RoomsPage() {
                     })
                   }
                   placeholder="ví dụ: Grand Suite King Bed"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-7"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-8">
                     Giá một đêm (VND) *
                   </label>
                   <input
@@ -1068,11 +1073,11 @@ export default function RoomsPage() {
                       })
                     }
                     placeholder="1500000"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-8"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-9">
                     Diện tích (m²)
                   </label>
                   <input
@@ -1086,14 +1091,14 @@ export default function RoomsPage() {
                       })
                     }
                     placeholder="35"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-9"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-10">
                     Người lớn
                   </label>
                   <input
@@ -1106,11 +1111,11 @@ export default function RoomsPage() {
                         suc_chua_nguoi_lon: Number(e.target.value),
                       })
                     }
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-10"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-11">
                     Trẻ em
                   </label>
                   <input
@@ -1123,13 +1128,13 @@ export default function RoomsPage() {
                         suc_chua_tre_em: Number(e.target.value),
                       })
                     }
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-11"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="rooms-field-12">
                   Mô tả hạng phòng
                 </label>
                 <textarea
@@ -1139,7 +1144,7 @@ export default function RoomsPage() {
                     setNewTypeForm({ ...newTypeForm, mo_ta: e.target.value })
                   }
                   placeholder="Mô tả tiện ích, hướng nhìn..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="rooms-field-12"
                 />
               </div>
 
@@ -1154,14 +1159,13 @@ export default function RoomsPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition"
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition"
                 >
                   {isSubmitting ? "Đang tạo..." : "Lưu Hạng Phòng"}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

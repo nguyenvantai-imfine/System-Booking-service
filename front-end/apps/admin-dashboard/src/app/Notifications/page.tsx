@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader, TableRegion } from "@/components/AdminUI";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -185,7 +187,7 @@ export default function NotificationsPage() {
   };
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="admin-page" data-page="Notifications">
       {toastMessage && (
         <div
           role="status"
@@ -213,23 +215,7 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex items-center gap-3">
-            <span className="rounded-xl bg-blue-100 p-2.5 text-blue-700">
-              <Bell className="h-6 w-6" />
-            </span>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">
-                Quản lý thông báo
-              </h1>
-              <p className="mt-1 text-sm text-slate-500">
-                Theo dõi trạng thái gửi và quản lý thông báo của tài khoản.
-              </p>
-            </div>
-          </div>
-        </div>
-        <Button
+      <PageHeader title="Quản lý thông báo" description="Theo dõi trạng thái gửi và quản lý thông báo của tài khoản."><Button
           type="button"
           variant="outline"
           size="sm"
@@ -240,8 +226,7 @@ export default function NotificationsPage() {
             className={`mr-2 h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
           />
           Làm mới
-        </Button>
-      </section>
+        </Button></PageHeader>
 
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -254,7 +239,7 @@ export default function NotificationsPage() {
           <p className="text-sm font-medium text-slate-500">
             Chưa đọc trên trang này
           </p>
-          <p className="mt-2 text-3xl font-bold text-blue-700">
+          <p className="mt-2 text-3xl font-bold text-indigo-700">
             {notifications.filter((item) => !item.is_read).length}
           </p>
         </div>
@@ -281,7 +266,7 @@ export default function NotificationsPage() {
             <select
               value={statusFilter}
               onChange={(event) => handleStatusFilterChange(event.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="all">Tất cả</option>
               <option value="SENT">Đã gửi</option>
@@ -291,16 +276,16 @@ export default function NotificationsPage() {
           </label>
         </div>
 
-        <div className="overflow-x-auto">
+        <TableRegion label="Bảng quản lý thông báo" busy={isLoading}>
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-5 py-3 font-semibold">ID</th>
-                <th className="px-5 py-3 font-semibold">Loại thông báo</th>
-                <th className="px-5 py-3 font-semibold">Kênh gửi</th>
-                <th className="px-5 py-3 font-semibold">Trạng thái gửi</th>
-                <th className="px-5 py-3 font-semibold">Trạng thái đọc</th>
-                <th className="px-5 py-3 text-center font-semibold">
+                <th className="px-5 py-3 font-semibold" scope="col">ID</th>
+                <th className="px-5 py-3 font-semibold" scope="col">Loại thông báo</th>
+                <th className="px-5 py-3 font-semibold" scope="col">Kênh gửi</th>
+                <th className="px-5 py-3 font-semibold" scope="col">Trạng thái gửi</th>
+                <th className="px-5 py-3 font-semibold" scope="col">Trạng thái đọc</th>
+                <th className="px-5 py-3 text-center font-semibold" scope="col">
                   Hành động
                 </th>
               </tr>
@@ -352,7 +337,7 @@ export default function NotificationsPage() {
                   <tr
                     key={notification.id_thong_bao}
                     className={`transition-colors hover:bg-slate-50 ${
-                      notification.is_read ? "" : "bg-blue-50/30"
+                      notification.is_read ? "" : "bg-indigo-50/30"
                     }`}
                   >
                     <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-500">
@@ -371,7 +356,7 @@ export default function NotificationsPage() {
                       <span className="inline-flex items-center gap-2 text-slate-700">
                         <Mail className="h-4 w-4 text-slate-400" />
                         {notification.kenh_gui === "IN_APP"
-                          ? "In-App"
+                          ? "Trong ứng dụng"
                           : notification.kenh_gui === "EMAIL"
                             ? "Email"
                             : notification.kenh_gui}
@@ -387,8 +372,8 @@ export default function NotificationsPage() {
                           Đã đọc
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700">
-                          <span className="h-2 w-2 rounded-full bg-blue-500" />
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700">
+                          <span className="h-2 w-2 rounded-full bg-indigo-500" />
                           Chưa đọc
                         </span>
                       )}
@@ -427,7 +412,7 @@ export default function NotificationsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableRegion>
 
         <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4 text-xs text-slate-500">
           <span>

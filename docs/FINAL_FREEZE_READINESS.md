@@ -107,3 +107,84 @@ and necessary documentation belong in Git. Main synchronization uses a normal
 commit/push; exact post-push local/remote hashes and clean-tree status are recorded
 in ignored `logs/freeze-release-receipt.json` and the final response, avoiding a
 self-referential commit hash inside this document.
+
+## Admin UI polish (2026-11-23)
+
+**UI/UX acceptance: PASS** within the rendered routes/states below. Starting main
+was clean at `cacfc5bdd59b6ac952db8dcc8c261b7da4559c88`; fetch confirmed no teammate
+divergence and no existing tags to move. The original freeze evidence above remains
+historical. Backend, API contracts, shared packages and Customer source are unchanged.
+
+| Area | Result / verified scope |
+|---|---|
+| Admin Dashboard | PASS: `/login`, `/`, `/Users`, `/Hotels`, `/Rooms`, `/Bookings`, `/Payments`, `/Notifications` |
+| Customer Web | PASS: unchanged homepage at three widths and actual booking/OTP/history Golden Flow |
+| Responsive | PASS: 1440, 768 and 390 px; contained table scrolling, drawer navigation and all 11 existing dialog types at each width |
+| Browser interactions | PASS: login/role rejection/logout; 422/duplicate/IPN errors; keyboard sort/focus/Escape; pagination, empty/loading/retry; existing mutations and direct SQL verification |
+
+### Closed audit findings and implementation
+
+- Notification's document overflow was **134 px at 768** and **512 px at 390**.
+  The shell/page sizing and reusable labelled, keyboard-focusable table regions now
+  contain horizontal scrolling. Sticky action columns remain available on small screens.
+- Replaced the wrapping blue top navigation with a LuxeStay sidebar, clear active
+  route, breadcrumb/header, account/logout and accessible mobile drawer. Added skip
+  navigation and consistent page headings/actions to all management routes.
+- Standardized Admin tokens, spacing, typography, indigo primary actions, neutral
+  surfaces, control/focus styling and Vietnamese room-state labels. Critical numeric
+  columns use aligned, tabular figures. Existing enums and handlers remain intact.
+- Reused one Dialog for the existing 11 detail/create/confirmation views: labelled
+  modal semantics, inert background, scroll bounds, focus trap, Escape and focus return.
+  Controls/labels are associated; table sorting is keyboard-operable. Stale table
+  actions are disabled during the existing search debounce/load, preserving context.
+- **Reproduced functional defect:** short username submission returned a real HTTP
+  422; rendering raw structured `detail` caused React error 31. User/Room/Booking/
+  Payment feedback now uses the API-client's already-normalized `ApiError.message`.
+  Failed forms retain entered values and show inline text; toast layering no longer
+  covers modal actions. Real 422, duplicate 400 and unknown-IPN 404 cases pass.
+- Overview prioritizes four actual API-backed KPIs, account/booking summaries and
+  the existing chart. Unsupported analytics are one compact note; partial account
+  distributions are identified. Series colours retain meaning, while legend text
+  has separately measured readable contrast. No placeholder metrics were introduced.
+- Login uses the existing LuxeStay identity, labelled/autocomplete inputs and readable
+  errors. Removed the nonfunctional remember-me checkbox and visible seed credentials;
+  the existing login/token/role rules are preserved.
+
+### Evidence and reproduction
+
+Final checks: **71 visual/responsive/interaction checks**, **9 actual Admin mutations**
+with state verified directly in **six acceptance SQL databases**, **7 API-client cases**,
+**28 Docker integration groups** and **14 browser Golden Flow/cross-service checks**.
+Legend text measures **5.73:1** against its white card at all three widths. Admin typecheck,
+lint, production build, Docker rebuild/start and final health pass: **11 healthy containers**
+and initializer exit 0. Lint retains only the
+**3 existing image optimization warnings**, zero errors and no disabled rules.
+
+```powershell
+node test/check_admin_visual.cjs
+node test/check_admin_actions.cjs
+python test/run_isolated_acceptance.py --allow-test-writes --docker --browser --freeze
+```
+
+The visual runner explicitly injects one read delay/failure to test loading/error/
+retry; successful business responses and the negative 422/400/404 responses are real.
+The mutation runner creates its own fixtures and calls `check_admin_ui_persistence.py`
+to verify User/Hotel/Room/Booking/Payment/Notification rows. Original booking **28**
+and its related records remain untouched; all writes use isolated acceptance data.
+
+Before/after PNGs and receipts are intentionally local, ignored artifacts under
+`logs/ui-polish/`. Representative pairs: `before-overview-1440.png` /
+`after-overview-1440.png`, `before-Notifications-390.png` /
+`after-Notifications-390.png`, and `before-login-390.png` / `after-login-390.png`.
+All routes and dialog combinations have after screenshots. `visual-results.json`
+records the checks; `accepted-actions.log` records actual mutations and SQL evidence.
+
+Remaining verification limits: external images/fonts/media are blocked in browser
+QA; this does not certify their network availability. Docker is verified on the
+existing recovered-base/legacy-builder host; clean Linux/default BuildKit remains
+NOT VERIFIED as above. No identified P0/P1 remains in the audited UI scope.
+
+Changes are selectively committed and normally pushed to main after this gate.
+Exact post-push commit/remote equality and clean working tree are recorded in the
+final response and ignored `logs/ui-polish/release-receipt.json`. Historical tags,
+databases, volumes and dotenv files are preserved.

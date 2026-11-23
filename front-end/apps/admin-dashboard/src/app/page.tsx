@@ -1,21 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import {
-  Users,
-  Building2,
-  Bed,
-  Calendar,
-  DollarSign,
-  Clock,
-  CheckCircle,
-  XCircle,
-  TrendingUp,
-  UserCheck,
-  Shield,
-  Briefcase,
-  RefreshCw,
-} from "lucide-react";
+import { Users, Building2, Bed, Calendar, DollarSign, RefreshCw, Info } from "lucide-react";
+import { PageHeader } from "@/components/AdminUI";
 import {
   PieChart,
   Pie,
@@ -25,23 +12,6 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { apiClient } from "@/lib/api";
-
-interface StatCard {
-  title: string;
-  value: string | number;
-  icon: React.ElementType;
-  color: string;
-  source: string;
-}
-
-const COLORS = [
-  "#3b82f6",
-  "#10b981",
-  "#f59e0b",
-  "#ef4444",
-  "#8b5cf6",
-  "#ec4899",
-];
 
 const formatVND = (amount: number) => {
   return new Intl.NumberFormat("vi-VN", {
@@ -55,6 +25,7 @@ export default function AdminDashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>("");
   const [unavailableServices, setUnavailableServices] = useState<string[]>([]);
+  const [usersIncomplete, setUsersIncomplete] = useState(false);
   const [bookingStatusesIncomplete, setBookingStatusesIncomplete] = useState(false);
 
   // Dữ liệu thống kê thời gian thực
@@ -81,6 +52,7 @@ export default function AdminDashboardPage() {
     setIsLoading(true);
     setUnavailableServices([]);
     setBookingStatusesIncomplete(false);
+    setUsersIncomplete(false);
     const failedServices: string[] = [];
     try {
       // 1. Lấy dữ liệu Người dùng từ user-service
@@ -94,6 +66,7 @@ export default function AdminDashboardPage() {
         const usersRes = await apiClient.getAdminUsers({ page: 1, page_size: 100 });
         usersList = usersRes.items || [];
         totalUsers = usersRes.total || usersList.length;
+        setUsersIncomplete(totalUsers > usersList.length);
         totalCustomers = usersList.filter((u: any) => u.vai_tro === "CUSTOMER").length;
         totalPartners = usersList.filter((u: any) => u.vai_tro === "PARTNER").length;
         totalAdmins = usersList.filter((u: any) => u.vai_tro === "ADMIN").length;
@@ -215,262 +188,45 @@ export default function AdminDashboardPage() {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
-  const cards: StatCard[] = [
-    {
-      title: "Tổng số người dùng",
-      value: statsData.totalUsers,
-      icon: Users,
-      color: "bg-blue-500",
-      source: "User",
-    },
-    {
-      title: "Tổng số khách hàng",
-      value: statsData.totalCustomers,
-      icon: UserCheck,
-      color: "bg-green-500",
-      source: "User",
-    },
-    {
-      title: "Tổng số Partner",
-      value: statsData.totalPartners,
-      icon: Briefcase,
-      color: "bg-purple-500",
-      source: "User",
-    },
-    {
-      title: "Tổng số Admin",
-      value: statsData.totalAdmins,
-      icon: Shield,
-      color: "bg-red-500",
-      source: "User",
-    },
-    {
-      title: "Tổng số khách sạn",
-      value: statsData.totalHotels,
-      icon: Building2,
-      color: "bg-orange-500",
-      source: "Hotel",
-    },
-    {
-      title: "Tổng số phòng",
-      value: statsData.totalRooms,
-      icon: Bed,
-      color: "bg-teal-500",
-      source: "Room",
-    },
-    {
-      title: "Tổng số booking",
-      value: statsData.totalBookings,
-      icon: Calendar,
-      color: "bg-indigo-500",
-      source: "Booking",
-    },
-    {
-      title: "Booking đang chờ xác nhận",
-      value: statsData.pendingBookings,
-      icon: Clock,
-      color: "bg-yellow-500",
-      source: "Booking statuses",
-    },
-    {
-      title: "Booking đã xác nhận",
-      value: statsData.confirmedBookings,
-      icon: CheckCircle,
-      color: "bg-emerald-500",
-      source: "Booking statuses",
-    },
-    {
-      title: "Booking đã hoàn thành",
-      value: statsData.completedBookings,
-      icon: CheckCircle,
-      color: "bg-cyan-500",
-      source: "Booking statuses",
-    },
-    {
-      title: "Booking đã hủy",
-      value: statsData.cancelledBookings,
-      icon: XCircle,
-      color: "bg-rose-500",
-      source: "Booking statuses",
-    },
-    {
-      title: "Tổng doanh thu",
-      value: formatVND(statsData.totalRevenue),
-      icon: DollarSign,
-      color: "bg-amber-500",
-      source: "Payment",
-    },
-    {
-      title: "Doanh thu hôm nay",
-      value: formatVND(statsData.todayRevenue),
-      icon: TrendingUp,
-      color: "bg-lime-500",
-      source: "Payment",
-    },
-    {
-      title: "Doanh thu tháng này",
-      value: statsData.monthRevenue === null ? "API chưa cung cấp" : formatVND(statsData.monthRevenue),
-      icon: TrendingUp,
-      color: "bg-sky-500",
-      source: "Payment",
-    },
+  const cards = [
+    { title: "Tổng doanh thu", value: formatVND(statsData.totalRevenue), icon: DollarSign, source: "Payment" },
+    { title: "Đơn đặt phòng", value: statsData.totalBookings, icon: Calendar, source: "Booking" },
+    { title: "Phòng vật lý", value: statsData.totalRooms, icon: Bed, source: "Room" },
+    { title: "Khách sạn", value: statsData.totalHotels, icon: Building2, source: "Hotel" },
   ];
-
-  return (
-    <div className="p-6">
-      {/* Tiêu đề & Nút làm mới */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-6 gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Tổng quan Hệ thống (Admin Overview)
-          </h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Dữ liệu tổng hợp từ 6 Microservices: User, Hotel, Room, Booking, Payment, Notification.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {lastUpdated && (
-            <span className="text-xs text-gray-400">
-              Cập nhật lúc: {lastUpdated}
-            </span>
-          )}
-          <button
-            onClick={fetchDashboardData}
-            disabled={isLoading}
-            className="flex items-center gap-2 px-3.5 py-2 bg-white border border-gray-200 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-50 shadow-sm transition disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`w-4 h-4 ${isLoading ? "animate-spin text-blue-600" : ""}`}
-            />
-            <span>{isLoading ? "Đang tải..." : "Làm mới dữ liệu"}</span>
-          </button>
-        </div>
-      </div>
-
-      {(unavailableServices.length > 0 || bookingStatusesIncomplete) && (
-        <div
-          role="alert"
-          className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-        >
-          {unavailableServices.length > 0 &&
-            `Không tải được dữ liệu từ: ${unavailableServices.join(", ")}. Các chỉ số liên quan được hiển thị bằng dấu —.`}
-          {bookingStatusesIncomplete &&
-            " Danh sách booking được phân trang nên các tổng theo trạng thái chỉ tải một phần."}
-        </div>
-      )}
-
-      {/* Grid 14 Thẻ Thống Kê */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-8">
-        {cards.map((stat, index) => {
-          const Icon = stat.icon;
-          const value = isLoading
-            ? "…"
-            : unavailableServices.includes(stat.source) ||
-                (stat.source === "Booking statuses" &&
-                  (unavailableServices.includes("Booking") || bookingStatusesIncomplete))
-            ? "—"
-            : stat.value;
-          return (
-            <div
-              key={index}
-              className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 hover:shadow-md transition-shadow"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex-1 min-w-0 pr-3">
-                  <p className="text-xs font-medium text-gray-500 mb-1 truncate">
-                    {stat.title}
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 tracking-tight">
-                    {typeof value === "number" ? value.toLocaleString() : value}
-                  </p>
-                </div>
-                <div
-                  className={`p-3 rounded-xl ${stat.color} bg-opacity-10 flex-shrink-0`}
-                >
-                  <Icon
-                    className={`w-6 h-6 ${stat.color.replace("bg-", "text-")}`}
-                  />
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Biểu đồ Phân tích */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Doanh thu theo thời gian */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            Doanh thu tuần này (VND)
-          </h3>
-          <p className="flex h-[280px] items-center justify-center text-sm text-gray-500">
-            API hiện chưa cung cấp dữ liệu doanh thu theo ngày.
-          </p>
-        </div>
-
-        {/* Số lượng booking theo ngày */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            Số lượng đơn đặt theo ngày
-          </h3>
-          <p className="flex h-[280px] items-center justify-center text-sm text-gray-500">
-            API hiện chưa cung cấp thống kê booking theo ngày.
-          </p>
-        </div>
-
-        {/* Booking theo trạng thái */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            Phân bổ Booking theo Trạng thái
-          </h3>
-          {unavailableServices.includes("Booking") || bookingStatusesIncomplete ? (
-            <p className="flex h-[280px] items-center justify-center text-sm text-gray-500">
-              Không thể tải thống kê booking.
-            </p>
-          ) : bookingStatusChart.length === 0 ? (
-            <p className="flex h-[280px] items-center justify-center text-sm text-gray-500">
-              Chưa có dữ liệu booking để thống kê.
-            </p>
-          ) : (
-            <ResponsiveContainer width="100%" height={280}>
-              <PieChart>
-                <Pie
-                  data={bookingStatusChart}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={true}
-                  label={({ name, percent }) =>
-                    `${name}: ${((percent || 0) * 100).toFixed(0)}%`
-                  }
-                  outerRadius={85}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {bookingStatusChart.map((entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={COLORS[index % COLORS.length]}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Doanh thu theo khách sạn */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            Doanh thu theo Khách sạn
-          </h3>
-          <p className="flex h-[280px] items-center justify-center text-sm text-gray-500">
-            API hiện chưa cung cấp doanh thu theo khách sạn.
-          </p>
-        </div>
+  const display = (value: string | number, source: string) => isLoading ? "…" : unavailableServices.includes(source) ? "—" : typeof value === "number" ? value.toLocaleString("vi-VN") : value;
+  const bookingsUnavailable = bookingStatusesIncomplete || unavailableServices.includes("Booking");
+  const chartColors: Record<string,string> = { "Đã xác nhận": "#059669", "Chờ thanh toán": "#d97706", "Đã hoàn thành": "#4f46e5", "Đã hủy": "#94a3b8" };
+  return <div className="admin-page" data-page="Overview">
+    <PageHeader title="Tổng quan hoạt động" description="Theo dõi đặt phòng, doanh thu và các nguồn lực của LuxeStay.">
+      <button onClick={fetchDashboardData} disabled={isLoading} className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700"><RefreshCw size={16} className={isLoading ? "animate-spin" : ""} />Làm mới dữ liệu</button>
+    </PageHeader>
+    {unavailableServices.length > 0 && <p role="alert" className="admin-form-error">Không tải được dữ liệu từ: {unavailableServices.join(", ")}. Các chỉ số tương ứng hiển thị bằng dấu —.</p>}
+    <section className="admin-kpi-grid" aria-label="Chỉ số hoạt động">
+      {cards.map(card=><div className="admin-kpi" key={card.title}><div><p>{card.title}</p><card.icon size={19} aria-hidden="true" /></div><strong>{display(card.value,card.source)}</strong></div>)}
+    </section>
+    <div className="admin-overview-grid">
+      <section className="admin-summary"><h2>Trạng thái đặt phòng</h2><p>Phân bổ theo trạng thái của các đơn đã tải.</p>
+        {bookingsUnavailable ? <p className="py-10">Danh sách đơn được phân trang; chưa đủ dữ liệu để tổng hợp theo trạng thái.</p> : isLoading ? <p className="py-10" role="status">Đang tải thống kê…</p> : bookingStatusChart.length===0 ? <p className="py-10">Chưa có dữ liệu đặt phòng.</p> : <ResponsiveContainer width="100%" height={260} minWidth={0}>
+          <PieChart><Pie data={bookingStatusChart} cx="50%" cy="45%" innerRadius={60} outerRadius={90} paddingAngle={3} dataKey="value" isAnimationActive={false}>
+            {bookingStatusChart.map(entry=><Cell key={entry.name} fill={chartColors[entry.name]} />)}
+          </Pie><Tooltip /><Legend iconType="circle" iconSize={9} wrapperStyle={{fontSize:13}} /></PieChart>
+        </ResponsiveContainer>}
+        <div className="admin-stat-line"><span>Chờ thanh toán</span><strong>{bookingsUnavailable ? "—" : display(statsData.pendingBookings,"Booking")}</strong></div>
+        <div className="admin-stat-line"><span>Đã xác nhận</span><strong>{bookingsUnavailable ? "—" : display(statsData.confirmedBookings,"Booking")}</strong></div>
+        <div className="admin-stat-line"><span>Đã hoàn thành / Đã hủy</span><strong>{bookingsUnavailable ? "—" : display(statsData.completedBookings,"Booking")+" / "+display(statsData.cancelledBookings,"Booking")}</strong></div>
+      </section>
+      <div className="space-y-6">
+        <section className="admin-summary"><h2>Tài khoản hệ thống</h2><p>{usersIncomplete ? "Phân bổ vai trò trên 100 tài khoản đầu tiên; không phải tổng toàn hệ thống." : "Phân bổ theo vai trò tài khoản."}</p>
+          <div className="admin-stat-line"><span>Tổng tài khoản</span><strong>{display(statsData.totalUsers,"User")}</strong></div>
+          <div className="admin-stat-line"><span>Khách hàng</span><strong>{display(statsData.totalCustomers,"User")}</strong></div>
+          <div className="admin-stat-line"><span>Đối tác</span><strong>{display(statsData.totalPartners,"User")}</strong></div>
+          <div className="admin-stat-line"><span>Quản trị viên</span><strong>{display(statsData.totalAdmins,"User")}</strong></div>
+        </section>
+        <section className="admin-summary"><h2>Doanh thu hôm nay</h2><div className="admin-stat-line"><span>Thanh toán thành công</span><strong>{display(formatVND(statsData.todayRevenue),"Payment")}</strong></div></section>
       </div>
     </div>
-  );
+    <div className="admin-muted-note"><Info size={18} aria-hidden="true" /><p>Thống kê theo ngày, doanh thu theo khách sạn và doanh thu tháng chưa được cung cấp từ API hiện tại.</p></div>
+    {lastUpdated && <p className="text-xs text-slate-500">Cập nhật lúc {lastUpdated}</p>}
+  </div>;
 }

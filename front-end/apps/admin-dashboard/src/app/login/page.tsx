@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@repo/ui/button";
@@ -51,78 +52,18 @@ export default function LoginPage() {
     }
   };
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-md border border-slate-200 p-8">
-        {/* Tiêu đề */}
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold text-slate-800">Đăng Nhập Admin</h1>
-          <p className="text-sm text-slate-500 mt-2">
-            Hệ thống quản lý đặt phòng khách sạn & người dùng
-          </p>
-        </div>
-
-        {/* Thông báo lỗi */}
-        {error && (
-          <div className="mb-6 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm">
-            {error}
-          </div>
-        )}
-
-        {/* Form Đăng nhập */}
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Email hoặc Tên đăng nhập
-            </label>
-            <input
-              type="text"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@hotel.com"
-              className="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Mật khẩu
-            </label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all"
-            />
-          </div>
-
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex items-center gap-2 cursor-pointer text-slate-600">
-              <input
-                type="checkbox"
-                defaultChecked
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-              />
-              Ghi nhớ đăng nhập
-            </label>
-            <span className="text-xs text-slate-400">
-              (Mặc định: admin@hotel.com / 123456)
-            </span>
-          </div>
-
-          <Button
-            type="submit"
-            variant="primary"
-            className="w-full py-2.5 text-center flex justify-center"
-            disabled={isLoading}
-          >
-            {isLoading ? "Đang xác thực..." : "Đăng Nhập"}
-          </Button>
-        </form>
+  return <div className="admin-login-card">
+    <div className="admin-login-brand"><Building2 size={28} strokeWidth={1.7} />LuxeStay</div>
+    <div className="text-center mb-8"><h1 className="font-bold text-slate-800">Chào mừng trở lại</h1><p className="text-sm text-slate-500 mt-2">Đăng nhập để quản lý hoạt động khách sạn.</p></div>
+    {error && <div id="login-error" role="alert" className="admin-form-error">{error}</div>}
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div><label htmlFor="login-name" className="block text-sm font-medium text-slate-700 mb-2">Email hoặc tên đăng nhập</label>
+        <input id="login-name" autoComplete="username" type="text" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="admin@hotel.com" aria-describedby={error ? "login-error" : undefined} className="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
       </div>
-    </div>
-  );
+      <div><label htmlFor="login-password" className="block text-sm font-medium text-slate-700 mb-2">Mật khẩu</label>
+        <input id="login-password" autoComplete="current-password" type="password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="••••••••" aria-describedby={error ? "login-error" : undefined} className="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <Button type="submit" variant="primary" className="w-full" disabled={isLoading}>{isLoading ? "Đang xác thực..." : "Đăng Nhập"}</Button>
+    </form>
+  </div>;
 }

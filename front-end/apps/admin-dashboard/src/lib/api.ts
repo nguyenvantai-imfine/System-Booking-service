@@ -1,4 +1,8 @@
-import { createApiClient } from "@repo/api-client";
+import { ApiError, createApiClient } from "@repo/api-client";
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
+}
 
 export const GATEWAY_API_BASE_URL =
   process.env.NEXT_PUBLIC_GATEWAY_URL ||

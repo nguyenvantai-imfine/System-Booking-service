@@ -52,6 +52,8 @@ const fs=require('fs');
   const row=page.getByRole('row').filter({hasText:rooms[2].so_phong});await row.waitFor();
   const changed=page.waitForResponse(r=>r.url().includes(`/rooms/${rooms[2].id_phong}/status`)&&r.request().method()==='PATCH');await row.locator('select').selectOption('MAINTENANCE');if(!(await changed).ok())throw Error('Room status request failed');
   if((await call('rooms/'+rooms[2].id_phong)).trang_thai!=='MAINTENANCE')throw Error('Room not maintained');results.push('Dashboard room status persisted');
+  const evidence={user:account.id_tai_khoan,hotel:hotel.id_khach_san,room:rooms[2].id_phong,booking:booking.id_dat_phong,paid_booking:payBooking.id_dat_phong,payment:payment.ma_giao_dich_gateway,notification:notice.id_thong_bao};
+  require('child_process').execFileSync(process.env.TEST_PYTHON||'python',[require('path').join(__dirname,'check_admin_ui_persistence.py')],{input:JSON.stringify(evidence),stdio:['pipe','inherit','inherit']});
   console.log('PASS: '+results.join('; '));fs.writeFileSync('logs/v6-admin-browser-results.json',JSON.stringify({status:'PASS',checks:results},null,2));
  }finally{await browser.close();await api.dispose();}
 })().catch(error=>{fs.writeFileSync('logs/v6-admin-browser-results.json',JSON.stringify({status:'FAIL',error:error.message},null,2));console.error(error.message);process.exitCode=1;});

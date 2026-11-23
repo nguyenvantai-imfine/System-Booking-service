@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader, TableRegion, Dialog } from "@/components/AdminUI";
+
 import { useEffect, useState, useCallback } from "react";
 import {
   Search,
@@ -19,7 +21,7 @@ import {
   ChevronRight,
   ShieldAlert,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
+import { apiClient, getApiErrorMessage } from "@/lib/api";
 import type {
   DatPhongItem,
   TrangThaiBooking,
@@ -100,7 +102,7 @@ export default function BookingsPage() {
     } catch (err: any) {
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Không thể tải danh sách đơn đặt phòng.",
+        text: getApiErrorMessage(err, "Không thể tải danh sách đơn đặt phòng."),
       });
     } finally {
       setIsLoading(false);
@@ -128,7 +130,7 @@ export default function BookingsPage() {
     } catch (err: any) {
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Xác nhận đơn thất bại.",
+        text: getApiErrorMessage(err, "Xác nhận đơn thất bại."),
       });
     }
   };
@@ -150,7 +152,7 @@ export default function BookingsPage() {
     } catch (err: any) {
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Hủy đơn thất bại.",
+        text: getApiErrorMessage(err, "Hủy đơn thất bại."),
       });
     }
   };
@@ -185,8 +187,8 @@ export default function BookingsPage() {
         );
       case "COMPLETED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
             Hoàn thành
           </span>
         );
@@ -203,7 +205,8 @@ export default function BookingsPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="admin-page" data-page="Bookings">
+      <PageHeader title="Quản lý đặt phòng" description="Theo dõi đơn đặt, thời gian lưu trú và trạng thái xác nhận."></PageHeader>
       {/* Toast thông báo */}
       {toastMessage && (
         <div
@@ -211,7 +214,7 @@ export default function BookingsPage() {
             toastMessage.type === "success"
               ? "bg-emerald-50 border-emerald-200 text-emerald-800"
               : "bg-rose-50 border-rose-200 text-rose-800"
-          }`}
+          }`} role="status" aria-live="polite" aria-atomic="true"
         >
           {toastMessage.type === "success" ? (
             <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
@@ -219,14 +222,14 @@ export default function BookingsPage() {
             <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
           )}
           <span>{toastMessage.text}</span>
-          <button onClick={() => setToastMessage(null)} className="ml-2 hover:opacity-75">
+          <button onClick={() => setToastMessage(null)} className="ml-2 hover:opacity-75" aria-label="Đóng">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Bộ lọc và Tìm kiếm */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 admin-toolbar">
         <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
           <div className="relative flex-1 w-full lg:max-w-md">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -235,7 +238,7 @@ export default function BookingsPage() {
               placeholder="Tìm theo mã booking, tên khách, email, SĐT..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white transition"
+              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition" aria-label="Tìm theo mã booking, tên khách, email, SĐT..."
             />
           </div>
 
@@ -249,7 +252,7 @@ export default function BookingsPage() {
                   setHotelFilter(e.target.value);
                   setPage(1);
                 }}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Khách sạn"
               >
                 <option value="all">Tất cả Khách sạn</option>
                 {hotels.map((h) => (
@@ -267,7 +270,7 @@ export default function BookingsPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Trạng thái"
             >
               <option value="all">Tất cả Trạng thái</option>
               <option value="PENDING_PAYMENT">Chờ thanh toán (Giữ chỗ)</option>
@@ -286,13 +289,13 @@ export default function BookingsPage() {
               }}
               className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl hover:bg-slate-50 transition"
             >
-              Reset
+              Đặt lại lọc
             </button>
 
             <button
               onClick={fetchBookings}
               title="Làm mới dữ liệu"
-              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition"
+              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition" aria-label="Làm mới dữ liệu"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
             </button>
@@ -302,25 +305,25 @@ export default function BookingsPage() {
 
       {/* Bảng Đơn đặt phòng */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        <TableRegion label="Bảng quản lý đặt phòng" busy={isLoading || searchTerm !== debouncedKeyword}>
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
               <tr>
-                <th className="px-5 py-3.5">Mã Booking</th>
-                <th className="px-5 py-3.5">Khách sạn</th>
-                <th className="px-5 py-3.5">Khách ở</th>
-                <th className="px-5 py-3.5">Thời gian lưu trú</th>
-                <th className="px-5 py-3.5">Phòng đặt</th>
-                <th className="px-5 py-3.5">Tổng tiền</th>
-                <th className="px-5 py-3.5">Trạng thái</th>
-                <th className="px-5 py-3.5 text-center">Hành động</th>
+                <th className="px-5 py-3.5" scope="col">Mã Booking</th>
+                <th className="px-5 py-3.5" scope="col">Khách sạn</th>
+                <th className="px-5 py-3.5" scope="col">Khách ở</th>
+                <th className="px-5 py-3.5" scope="col">Thời gian lưu trú</th>
+                <th className="px-5 py-3.5" scope="col">Phòng đặt</th>
+                <th className="px-5 py-3.5" scope="col">Tổng tiền</th>
+                <th className="px-5 py-3.5" scope="col">Trạng thái</th>
+                <th className="px-5 py-3.5 text-center" scope="col">Hành động</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-blue-500" />
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
                     Đang tải danh sách đơn đặt phòng...
                   </td>
                 </tr>
@@ -334,7 +337,7 @@ export default function BookingsPage() {
                 bookings.map((b) => (
                   <tr key={b.id_dat_phong} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-5 py-4">
-                      <span className="font-mono font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100">
+                      <span className="font-mono font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100">
                         {b.ma_booking}
                       </span>
                     </td>
@@ -367,7 +370,7 @@ export default function BookingsPage() {
                         <button
                           onClick={() => setSelectedBooking(b)}
                           title="Xem chi tiết đơn"
-                          className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                          className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition" aria-label="Xem chi tiết đơn"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
@@ -376,7 +379,7 @@ export default function BookingsPage() {
                           <button
                             onClick={() => handleConfirmBooking(b)}
                             title="Xác nhận thanh toán"
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition" aria-label="Xác nhận thanh toán"
                           >
                             <CheckCircle className="w-4 h-4" />
                           </button>
@@ -386,7 +389,7 @@ export default function BookingsPage() {
                           <button
                             onClick={() => handleCancelBooking(b)}
                             title="Hủy đơn & nhả phòng"
-                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition"
+                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition" aria-label="Hủy đơn & nhả phòng"
                           >
                             <XCircle className="w-4 h-4" />
                           </button>
@@ -398,7 +401,7 @@ export default function BookingsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableRegion>
 
         {/* Phân trang */}
         <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
@@ -411,7 +414,7 @@ export default function BookingsPage() {
             <button
               onClick={() => setPage((p) => Math.max(p - 1, 1))}
               disabled={page <= 1 || isLoading}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition" aria-label="Trang trước"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -421,7 +424,7 @@ export default function BookingsPage() {
             <button
               onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
               disabled={page >= totalPages || isLoading}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition" aria-label="Trang sau"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -431,12 +434,11 @@ export default function BookingsPage() {
 
       {/* MODAL CHI TIẾT ĐƠN ĐẶT PHÒNG */}
       {selectedBooking && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full p-6 space-y-5 animate-in fade-in zoom-in duration-150 max-h-[90vh] overflow-y-auto">
+        <Dialog feedback={toastMessage?.type === "error" ? toastMessage.text : null} label="Chi tiết đặt phòng" onClose={() => setSelectedBooking(null)} className="rounded-2xl  border border-slate-200 max-w-xl w-full p-6 space-y-5">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
                 <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-blue-600" />
+                  <Calendar className="w-5 h-5 text-indigo-600" />
                   Đơn Đặt Phòng: {selectedBooking.ma_booking}
                 </h3>
                 <span className="text-xs text-slate-400">
@@ -445,7 +447,7 @@ export default function BookingsPage() {
               </div>
               <button
                 onClick={() => setSelectedBooking(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600" aria-label="Đóng"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -582,8 +584,7 @@ export default function BookingsPage() {
                 Đóng
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

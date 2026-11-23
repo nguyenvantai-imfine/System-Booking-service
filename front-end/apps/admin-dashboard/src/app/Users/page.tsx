@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader, TableRegion, Dialog } from "@/components/AdminUI";
+
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -20,7 +22,7 @@ import {
   ChevronRight,
   User as UserIcon,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
+import { apiClient, getApiErrorMessage } from "@/lib/api";
 import type {
   TaiKhoanResponse,
   VaiTro,
@@ -58,6 +60,7 @@ export default function UsersPage() {
   // Modal thêm người dùng mới
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [newUserForm, setNewUserForm] = useState<RegisterRequest>({
     ten_dang_nhap: "",
     email: "",
@@ -148,7 +151,7 @@ export default function UsersPage() {
       setStatusConfirm(null);
       fetchUsers();
     } catch (err: any) {
-      const msg = err?.data?.detail || "Thao tác thay đổi trạng thái thất bại.";
+      const msg = getApiErrorMessage(err, "Thao tác thay đổi trạng thái thất bại.");
       setToastMessage({
         type: "error",
         text: msg,
@@ -174,7 +177,7 @@ export default function UsersPage() {
       setDeleteConfirm(null);
       fetchUsers();
     } catch (err: any) {
-      const msg = err?.data?.detail || "Không thể xóa tài khoản người dùng.";
+      const msg = getApiErrorMessage(err, "Không thể xóa tài khoản người dùng.");
       setToastMessage({
         type: "error",
         text: msg,
@@ -187,6 +190,7 @@ export default function UsersPage() {
   // Xử lý tạo tài khoản mới từ Admin
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     setIsSubmitting(true);
     try {
       await apiClient.adminCreateUser(newUserForm);
@@ -206,7 +210,8 @@ export default function UsersPage() {
       });
       fetchUsers();
     } catch (err: any) {
-      const msg = err?.data?.detail || "Không thể tạo tài khoản. Vui lòng kiểm tra lại.";
+      const msg = getApiErrorMessage(err, "Không thể tạo tài khoản. Vui lòng kiểm tra lại.");
+      setFormError(msg);
       setToastMessage({
         type: "error",
         text: msg,
@@ -255,7 +260,7 @@ export default function UsersPage() {
         );
       case "PARTNER":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
             Đối tác (Partner)
           </span>
         );
@@ -271,7 +276,14 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="admin-page" data-page="Users">
+      <PageHeader title="Quản lý người dùng" description="Quản lý tài khoản, vai trò và quyền truy cập hệ thống."><button
+              onClick={() => { setFormError(null); setIsAddModalOpen(true); }}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 shadow-sm transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Thêm Tài Khoản</span>
+            </button></PageHeader>
       {/* Toast thông báo */}
       {toastMessage && (
         <div
@@ -279,7 +291,7 @@ export default function UsersPage() {
             toastMessage.type === "success"
               ? "bg-green-50 border-green-200 text-green-800"
               : "bg-red-50 border-red-200 text-red-800"
-          }`}
+          }`} role="status" aria-live="polite" aria-atomic="true"
         >
           {toastMessage.type === "success" ? (
             <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0" />
@@ -289,7 +301,7 @@ export default function UsersPage() {
           <span>{toastMessage.text}</span>
           <button
             onClick={() => setToastMessage(null)}
-            className="ml-2 hover:opacity-75"
+            className="ml-2 hover:opacity-75" aria-label="Đóng"
           >
             <X className="w-4 h-4" />
           </button>
@@ -313,7 +325,7 @@ export default function UsersPage() {
       )}
 
       {/* Thanh công cụ: Tìm kiếm, Bộ lọc & Thao tác */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 admin-toolbar">
         <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
           {/* Ô tìm kiếm */}
           <div className="relative flex-1 w-full lg:max-w-md">
@@ -323,7 +335,7 @@ export default function UsersPage() {
               placeholder="Tìm theo ID, tên đăng nhập, email, số điện thoại..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white transition"
+              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition" aria-label="Tìm theo ID, tên đăng nhập, email, số điện thoại..."
             />
           </div>
 
@@ -337,7 +349,7 @@ export default function UsersPage() {
                   setRoleFilter(e.target.value);
                   setPage(1);
                 }}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Vai trò"
               >
                 <option value="all">Tất cả Vai trò</option>
                 <option value="ADMIN">Quản trị viên (Admin)</option>
@@ -352,7 +364,7 @@ export default function UsersPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Trạng thái"
             >
               <option value="all">Tất cả Trạng thái</option>
               <option value="ACTIVE">Đang hoạt động</option>
@@ -369,50 +381,44 @@ export default function UsersPage() {
               }}
               className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl hover:bg-slate-50 transition"
             >
-              Đặt lại
+              Đặt lại lọc
             </button>
 
             <button
               onClick={fetchUsers}
               title="Làm mới dữ liệu"
-              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition"
+              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition" aria-label="Làm mới dữ liệu"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
             </button>
 
             {/* Nút Thêm người dùng mới */}
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 shadow-sm transition"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Thêm Tài Khoản</span>
-            </button>
+
           </div>
         </div>
       </div>
 
       {/* Bảng danh sách người dùng */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        <TableRegion label="Bảng quản lý người dùng" busy={isLoading || searchTerm !== debouncedKeyword}>
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
               <tr>
-                <th className="px-5 py-3.5">ID</th>
-                <th className="px-5 py-3.5">Người dùng</th>
-                <th className="px-5 py-3.5">Email</th>
-                <th className="px-5 py-3.5">Số điện thoại</th>
-                <th className="px-5 py-3.5">Vai trò</th>
-                <th className="px-5 py-3.5">Trạng thái</th>
-                <th className="px-5 py-3.5">Ngày tạo</th>
-                <th className="px-5 py-3.5 text-center">Hành động</th>
+                <th className="px-5 py-3.5" scope="col">ID</th>
+                <th className="px-5 py-3.5" scope="col">Người dùng</th>
+                <th className="px-5 py-3.5" scope="col">Email</th>
+                <th className="px-5 py-3.5" scope="col">Số điện thoại</th>
+                <th className="px-5 py-3.5" scope="col">Vai trò</th>
+                <th className="px-5 py-3.5" scope="col">Trạng thái</th>
+                <th className="px-5 py-3.5" scope="col">Ngày tạo</th>
+                <th className="px-5 py-3.5 text-center" scope="col">Hành động</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-blue-500" />
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
                     Đang tải danh sách tài khoản...
                   </td>
                 </tr>
@@ -485,7 +491,7 @@ export default function UsersPage() {
                           <button
                             onClick={() => setViewingUser(user)}
                             title="Xem chi tiết hồ sơ"
-                            className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                            className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition" aria-label="Xem chi tiết hồ sơ"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
@@ -495,7 +501,7 @@ export default function UsersPage() {
                             <button
                               onClick={() => handleToggleStatus(user)}
                               title="Mở khóa tài khoản"
-                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition"
+                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition" aria-label="Mở khóa tài khoản"
                             >
                               <Unlock className="w-3.5 h-3.5" />
                               <span>Mở Khóa</span>
@@ -504,7 +510,7 @@ export default function UsersPage() {
                             <button
                               onClick={() => handleToggleStatus(user)}
                               title="Khóa tài khoản"
-                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
+                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition" aria-label="Khóa tài khoản"
                             >
                               <Lock className="w-3.5 h-3.5" />
                               <span>Khóa</span>
@@ -520,7 +526,11 @@ export default function UsersPage() {
                                 : "Xóa tài khoản vĩnh viễn"
                             }
                             disabled={user.ten_dang_nhap === "admin"}
-                            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition disabled:opacity-30 disabled:cursor-not-allowed" aria-label={
+                              user.ten_dang_nhap === "admin"
+                                ? "Không thể xóa tài khoản Quản trị viên hệ thống"
+                                : "Xóa tài khoản vĩnh viễn"
+                            }
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -532,7 +542,7 @@ export default function UsersPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableRegion>
 
         {/* Phân trang */}
         <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
@@ -545,7 +555,7 @@ export default function UsersPage() {
             <button
               onClick={() => setPage((p) => Math.max(p - 1, 1))}
               disabled={page <= 1 || isLoading}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition" aria-label="Trang trước"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -556,7 +566,7 @@ export default function UsersPage() {
             <button
               onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
               disabled={page >= totalPages || isLoading}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition" aria-label="Trang sau"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -566,16 +576,15 @@ export default function UsersPage() {
 
       {/* Modal Xem chi tiết người dùng */}
       {viewingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in duration-150">
+        <Dialog label="Hồ sơ người dùng" onClose={() => setViewingUser(null)} className="rounded-2xl  border border-slate-200 max-w-lg w-full p-6 space-y-5">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <UserIcon className="w-5 h-5 text-blue-600" />
+                <UserIcon className="w-5 h-5 text-indigo-600" />
                 Hồ Sơ Người Dùng #{viewingUser.id_tai_khoan}
               </h3>
               <button
                 onClick={() => setViewingUser(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600" aria-label="Đóng"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -677,22 +686,20 @@ export default function UsersPage() {
                 Đóng
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* Modal Thêm người dùng mới */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in duration-150">
+        <Dialog feedback={formError} busy={isSubmitting} label="Tạo tài khoản người dùng" onClose={() => setIsAddModalOpen(false)} className="rounded-2xl  border border-slate-200 max-w-lg w-full p-6 space-y-5">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <Plus className="w-5 h-5 text-blue-600" />
+                <Plus className="w-5 h-5 text-indigo-600" />
                 Tạo Tài Khoản Người Dùng Mới
               </h3>
               <button
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600" aria-label="Đóng"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -701,7 +708,7 @@ export default function UsersPage() {
             <form onSubmit={handleCreateUser} className="space-y-4 text-sm">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="users-field-0">
                     Tên đăng nhập *
                   </label>
                   <input
@@ -715,11 +722,11 @@ export default function UsersPage() {
                       })
                     }
                     placeholder="ví dụ: user123"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="users-field-0"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="users-field-1">
                     Email *
                   </label>
                   <input
@@ -730,14 +737,14 @@ export default function UsersPage() {
                       setNewUserForm({ ...newUserForm, email: e.target.value })
                     }
                     placeholder="user@example.com"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="users-field-1"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="users-field-2">
                     Mật khẩu *
                   </label>
                   <input
@@ -749,11 +756,11 @@ export default function UsersPage() {
                       setNewUserForm({ ...newUserForm, mat_khau: e.target.value })
                     }
                     placeholder="Tối thiểu 6 ký tự"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="users-field-2"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="users-field-3">
                     Số điện thoại
                   </label>
                   <input
@@ -763,14 +770,14 @@ export default function UsersPage() {
                       setNewUserForm({ ...newUserForm, sdt: e.target.value })
                     }
                     placeholder="0901234567"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="users-field-3"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="users-field-4">
                     Họ đệm
                   </label>
                   <input
@@ -780,11 +787,11 @@ export default function UsersPage() {
                       setNewUserForm({ ...newUserForm, ho: e.target.value })
                     }
                     placeholder="Nguyễn Văn"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="users-field-4"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="users-field-5">
                     Tên
                   </label>
                   <input
@@ -794,13 +801,13 @@ export default function UsersPage() {
                       setNewUserForm({ ...newUserForm, ten: e.target.value })
                     }
                     placeholder="An"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="users-field-5"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="users-field-6">
                   Vai trò tài khoản *
                 </label>
                 <select
@@ -811,7 +818,7 @@ export default function UsersPage() {
                       vai_tro: e.target.value as "CUSTOMER" | "PARTNER",
                     })
                   }
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="users-field-6"
                 >
                   <option value="CUSTOMER">Khách hàng (CUSTOMER)</option>
                   <option value="PARTNER">Chủ khách sạn (PARTNER)</option>
@@ -829,20 +836,18 @@ export default function UsersPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition"
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition"
                 >
                   {isSubmitting ? "Đang tạo..." : "Tạo Tài Khoản"}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* Modal Xác nhận Khóa / Mở khóa tài khoản */}
       {statusConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150">
+        <Dialog label="Xác nhận trạng thái tài khoản" onClose={() => setStatusConfirm(null)} className="rounded-2xl  border border-slate-200 max-w-sm w-full p-6 space-y-4">
             <div className="flex items-center gap-3">
               {statusConfirm.nextStatus === "LOCKED" ? (
                 <div className="p-3 bg-rose-100 text-rose-600 rounded-xl">
@@ -894,14 +899,12 @@ export default function UsersPage() {
                 Xác nhận
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* Modal Xác nhận Xóa vĩnh viễn tài khoản */}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150">
+        <Dialog feedback={toastMessage?.type === "error" ? toastMessage.text : null} label="Xóa tài khoản" onClose={() => setDeleteConfirm(null)} className="rounded-2xl  border border-slate-200 max-w-sm w-full p-6 space-y-4">
             <div className="flex items-center gap-3">
               <div className="p-3 bg-rose-100 text-rose-600 rounded-xl">
                 <Trash2 className="w-6 h-6" />
@@ -946,8 +949,7 @@ export default function UsersPage() {
                 {isDeleting ? "Đang xóa..." : "Xóa vĩnh viễn"}
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

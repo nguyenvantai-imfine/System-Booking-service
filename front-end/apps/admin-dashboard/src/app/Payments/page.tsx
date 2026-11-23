@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader, TableRegion, Dialog } from "@/components/AdminUI";
+
 import { useEffect, useState, useCallback } from "react";
 import {
   Search,
@@ -20,7 +22,7 @@ import {
   ArrowUpRight,
   RotateCcw,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
+import { apiClient, getApiErrorMessage } from "@/lib/api";
 import type {
   ThanhToanItem,
   PaymentStats,
@@ -61,6 +63,7 @@ export default function PaymentsPage() {
   const [ipnStatus, setIpnStatus] = useState<TrangThaiThanhToan>("SUCCESS");
   const [ipnNote, setIpnNote] = useState("");
   const [isSubmittingIpn, setIsSubmittingIpn] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Debounce tìm kiếm
   useEffect(() => {
@@ -107,7 +110,7 @@ export default function PaymentsPage() {
     } catch (err: any) {
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Không thể tải danh sách giao dịch.",
+        text: getApiErrorMessage(err, "Không thể tải danh sách giao dịch."),
       });
     } finally {
       setIsLoading(false);
@@ -136,7 +139,7 @@ export default function PaymentsPage() {
     } catch (err: any) {
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Mô phỏng IPN thất bại.",
+        text: getApiErrorMessage(err, "Mô phỏng IPN thất bại."),
       });
     }
   };
@@ -144,7 +147,9 @@ export default function PaymentsPage() {
   // Submit modal IPN
   const handleCustomIpnSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!ipnTxnGateway.trim()) {
+      setFormError("Vui lòng nhập mã giao dịch gateway.");
       setToastMessage({ type: "error", text: "Vui lòng nhập mã giao dịch gateway." });
       return;
     }
@@ -165,9 +170,10 @@ export default function PaymentsPage() {
       fetchPayments();
       fetchStats();
     } catch (err: any) {
+      setFormError(getApiErrorMessage(err, "Lỗi mô phỏng callback IPN."));
       setToastMessage({
         type: "error",
-        text: err?.data?.detail || "Lỗi mô phỏng callback IPN.",
+        text: getApiErrorMessage(err, "Lỗi mô phỏng callback IPN."),
       });
     } finally {
       setIsSubmittingIpn(false);
@@ -213,7 +219,7 @@ export default function PaymentsPage() {
     switch (method) {
       case "VNPAY":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
             VNPAY
           </span>
         );
@@ -251,7 +257,14 @@ export default function PaymentsPage() {
       : 0;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="admin-page" data-page="Payments">
+      <PageHeader title="Quản lý thanh toán" description="Theo dõi giao dịch và kiểm thử thanh toán trong môi trường sandbox."><button
+              onClick={() => { setFormError(null); setIsIpnModalOpen(true); }}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Mô Phỏng IPN Sandbox
+            </button></PageHeader>
       {/* Toast thông báo */}
       {toastMessage && (
         <div
@@ -259,7 +272,7 @@ export default function PaymentsPage() {
             toastMessage.type === "success"
               ? "bg-emerald-50 border-emerald-200 text-emerald-800"
               : "bg-rose-50 border-rose-200 text-rose-800"
-          }`}
+          }`} role="status" aria-live="polite" aria-atomic="true"
         >
           {toastMessage.type === "success" ? (
             <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
@@ -267,7 +280,7 @@ export default function PaymentsPage() {
             <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
           )}
           <span>{toastMessage.text}</span>
-          <button onClick={() => setToastMessage(null)} className="ml-2 hover:opacity-75">
+          <button onClick={() => setToastMessage(null)} className="ml-2 hover:opacity-75" aria-label="Đóng">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -276,22 +289,22 @@ export default function PaymentsPage() {
       {/* THẺ THỐNG KÊ DOANH THU & DÒNG TIỀN */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Tổng doanh thu */}
-        <div className="bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-2xl p-5 shadow-sm relative overflow-hidden">
+        <div className="bg-white border border-slate-200 text-slate-900 rounded-2xl p-5 shadow-sm relative overflow-hidden">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-emerald-100 text-xs font-medium uppercase tracking-wider">
+              <p className="text-slate-500 text-xs font-medium uppercase tracking-wider">
                 Tổng Dòng Tiền Thu Được
               </p>
               <h3 className="text-2xl font-bold mt-2">
                 {Number(stats.total_revenue || 0).toLocaleString("vi-VN")} đ
               </h3>
             </div>
-            <div className="p-2.5 bg-white/20 rounded-xl">
-              <DollarSign className="w-6 h-6 text-white" />
+            <div className="p-2.5 bg-indigo-50 rounded-xl">
+              <DollarSign className="w-6 h-6 text-indigo-600" />
             </div>
           </div>
-          <div className="mt-3 flex items-center text-xs text-emerald-100">
-            <TrendingUp className="w-4 h-4 mr-1 text-emerald-200" />
+          <div className="mt-3 flex items-center text-xs text-slate-500">
+            <TrendingUp className="w-4 h-4 mr-1 text-slate-500" />
             <span>Doanh thu thực nhận từ giao dịch thành công</span>
           </div>
         </div>
@@ -307,7 +320,7 @@ export default function PaymentsPage() {
                 {stats.total_transactions}
               </h3>
             </div>
-            <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl border border-blue-100">
+            <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
               <CreditCard className="w-6 h-6" />
             </div>
           </div>
@@ -360,7 +373,7 @@ export default function PaymentsPage() {
       </div>
 
       {/* BỘ LỌC VÀ TÌM KIẾM */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 admin-toolbar">
         <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
           <div className="relative flex-1 w-full lg:max-w-md">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -369,7 +382,7 @@ export default function PaymentsPage() {
               placeholder="Tìm theo mã booking, mã giao dịch gateway..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white transition"
+              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition" aria-label="Tìm theo mã booking, mã giao dịch gateway..."
             />
           </div>
 
@@ -381,7 +394,7 @@ export default function PaymentsPage() {
                 setMethodFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Phương thức"
             >
               <option value="all">Tất cả Phương thức</option>
               <option value="VNPAY">VNPAY</option>
@@ -397,7 +410,7 @@ export default function PaymentsPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Trạng thái"
             >
               <option value="all">Tất cả Trạng thái</option>
               <option value="SUCCESS">Thành công</option>
@@ -415,7 +428,7 @@ export default function PaymentsPage() {
               }}
               className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl hover:bg-slate-50 transition"
             >
-              Reset
+              Đặt lại lọc
             </button>
 
             <button
@@ -424,44 +437,38 @@ export default function PaymentsPage() {
                 fetchStats();
               }}
               title="Làm mới dữ liệu"
-              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition"
+              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition" aria-label="Làm mới dữ liệu"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
             </button>
 
             {/* Nút mở Modal Sandbox */}
-            <button
-              onClick={() => setIsIpnModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              Mô Phỏng IPN Sandbox
-            </button>
+
           </div>
         </div>
       </div>
 
       {/* BẢNG LỊCH SỬ GIAO DỊCH */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        <TableRegion label="Bảng quản lý thanh toán" busy={isLoading || searchTerm !== debouncedKeyword}>
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
               <tr>
-                <th className="px-5 py-3.5">Mã GD Gateway</th>
-                <th className="px-5 py-3.5">Mã Booking</th>
-                <th className="px-5 py-3.5">Số tiền</th>
-                <th className="px-5 py-3.5">Phương thức</th>
-                <th className="px-5 py-3.5">Trạng thái</th>
-                <th className="px-5 py-3.5">Thời gian khởi tạo</th>
-                <th className="px-5 py-3.5">Cập nhật lúc</th>
-                <th className="px-5 py-3.5 text-center">Mô phỏng Sandbox</th>
+                <th className="px-5 py-3.5" scope="col">Mã GD Gateway</th>
+                <th className="px-5 py-3.5" scope="col">Mã Booking</th>
+                <th className="px-5 py-3.5" scope="col">Số tiền</th>
+                <th className="px-5 py-3.5" scope="col">Phương thức</th>
+                <th className="px-5 py-3.5" scope="col">Trạng thái</th>
+                <th className="px-5 py-3.5" scope="col">Thời gian khởi tạo</th>
+                <th className="px-5 py-3.5" scope="col">Cập nhật lúc</th>
+                <th className="px-5 py-3.5 text-center" scope="col">Mô phỏng Sandbox</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-blue-500" />
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
                     Đang tải lịch sử giao dịch thanh toán...
                   </td>
                 </tr>
@@ -483,14 +490,14 @@ export default function PaymentsPage() {
                           href={p.payment_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center gap-1 text-[11px] text-blue-600 hover:underline mt-1"
+                          className="flex items-center gap-1 text-[11px] text-indigo-600 hover:underline mt-1"
                         >
                           Cổng thanh toán <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
                     </td>
                     <td className="px-5 py-4">
-                      <span className="font-mono font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 text-xs">
+                      <span className="font-mono font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100 text-xs">
                         {p.ma_booking}
                       </span>
                     </td>
@@ -513,14 +520,14 @@ export default function PaymentsPage() {
                           <button
                             onClick={() => handleQuickSimulateIpn(p, "SUCCESS")}
                             title="Mô phỏng Thanh toán Thành Công (SUCCESS)"
-                            className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-xs font-semibold border border-emerald-200 transition"
+                            className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-xs font-semibold border border-emerald-200 transition" aria-label="Mô phỏng Thanh toán Thành Công (SUCCESS)"
                           >
                             Xác nhận TT
                           </button>
                           <button
                             onClick={() => handleQuickSimulateIpn(p, "FAILED")}
                             title="Mô phỏng Thanh toán Thất Bại (FAILED)"
-                            className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg text-xs font-semibold border border-rose-200 transition"
+                            className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg text-xs font-semibold border border-rose-200 transition" aria-label="Mô phỏng Thanh toán Thất Bại (FAILED)"
                           >
                             Báo lỗi
                           </button>
@@ -534,7 +541,7 @@ export default function PaymentsPage() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableRegion>
 
         {/* Phân trang */}
         <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
@@ -547,7 +554,7 @@ export default function PaymentsPage() {
             <button
               onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
               disabled={page <= 1 || isLoading}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition" aria-label="Trang trước"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -557,7 +564,7 @@ export default function PaymentsPage() {
             <button
               onClick={() => setPage((prev) => Math.min(prev + 1, totalPages))}
               disabled={page >= totalPages || isLoading}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition" aria-label="Trang sau"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -567,8 +574,7 @@ export default function PaymentsPage() {
 
       {/* MODAL MÔ PHỎNG CALLBACK IPN SANDBOX */}
       {isIpnModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150">
+        <Dialog feedback={formError} busy={isSubmittingIpn} label="Mô phỏng IPN sandbox" onClose={() => setIsIpnModalOpen(false)} className="rounded-2xl  border border-slate-200 max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-indigo-600" />
@@ -576,7 +582,7 @@ export default function PaymentsPage() {
               </h3>
               <button
                 onClick={() => setIsIpnModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600" aria-label="Đóng"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -584,7 +590,7 @@ export default function PaymentsPage() {
 
             <form onSubmit={handleCustomIpnSubmit} className="space-y-4 text-sm">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="payments-field-0">
                   Mã giao dịch Gateway (ma_giao_dich_gateway)
                 </label>
                 <input
@@ -593,7 +599,7 @@ export default function PaymentsPage() {
                   placeholder="VD: TXN-..."
                   value={ipnTxnGateway}
                   onChange={(e) => setIpnTxnGateway(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-xs"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-xs" id="payments-field-0"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
                   Nhập mã TXN của giao dịch cần mô phỏng callback kết quả từ cổng thanh toán.
@@ -601,13 +607,13 @@ export default function PaymentsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="payments-field-1">
                   Kết quả trả về từ Cổng Thanh toán
                 </label>
                 <select
                   value={ipnStatus}
                   onChange={(e) => setIpnStatus(e.target.value as TrangThaiThanhToan)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" id="payments-field-1"
                 >
                   <option value="SUCCESS">SUCCESS (Thanh toán thành công)</option>
                   <option value="FAILED">FAILED (Thất bại / Hết hạn thanh toán)</option>
@@ -615,7 +621,7 @@ export default function PaymentsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="payments-field-2">
                   Ghi chú mô phỏng
                 </label>
                 <input
@@ -623,11 +629,11 @@ export default function PaymentsPage() {
                   placeholder="VD: Kiểm thử luồng IPN webhook..."
                   value={ipnNote}
                   onChange={(e) => setIpnNote(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" id="payments-field-2"
                 />
               </div>
 
-              <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-800 space-y-1">
+              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-xs text-indigo-800 space-y-1">
                 <div className="font-semibold flex items-center gap-1">
                   <ArrowUpRight className="w-3.5 h-3.5" />
                   Cơ chế hoạt động:
@@ -657,8 +663,7 @@ export default function PaymentsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );
