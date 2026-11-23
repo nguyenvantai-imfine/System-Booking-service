@@ -64,7 +64,7 @@ graph TD
 
     Gateway -->|"/auth, /users, /admin"| UserService
     Gateway -->|"/hotels"| HotelService
-    Gateway -->|"/rooms, /room-types, /hotels/:id/rooms"| RoomService
+    Gateway -->|"/rooms, /room-types, /hotels/:id/rooms and room-types"| RoomService
     Gateway -->|"/bookings"| BookingService
     Gateway -->|"/payments"| PaymentService
     Gateway -->|"/notifications"| NotificationService
@@ -105,7 +105,7 @@ graph TD
    publishes `notification.otp.generated`. Notification renders email and redacts persisted OTP.
 6. `POST /payments/verify-otp` checks ownership and locks payment/OTP rows, validates expiry,
    attempt count and one-time use, then calls Booking's confirmation endpoint.
-7. Booking confirm requires `X-Internal-Service-Secret`; a successful call changes booking to
+7. Booking confirm accepts authenticated Admin JWT or `X-Internal-Service-Secret`; a successful call changes booking to
    `CONFIRMED`. Payment becomes `SUCCESS`; confirmation/payment notifications are published.
 8. Customer reads `/bookings/{id-or-code}` and `/bookings` for ticket/history rendering.
 

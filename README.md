@@ -65,6 +65,7 @@ cũ dùng database từ `.env` của service; dùng các runner đã cô lập �
 
 ## Tài liệu
 
+- [Nghiệm thu và điều kiện đóng băng codebase — 23/11/2026](docs/FINAL_FREEZE_READINESS.md)
 - [Kiến trúc hiện tại, sơ đồ Microservices, luồng nghiệp vụ và giới hạn giao dịch](docs/ACTUAL_ARCHITECTURE.md)
 - [Ma trận chức năng và phạm vi kiểm thử](docs/AS_IS_FUNCTION_MATRIX.md)
 - [Docker runbook, cấu hình, migrations, chạy từng service và demo](docs/DOCKER_RUNBOOK.md)

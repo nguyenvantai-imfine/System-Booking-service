@@ -4,6 +4,11 @@ Scope comes from implemented routers, services, schemas, existing UI and tests.
 No feature is inferred from a typical hotel system or an unspecified course rubric.
 "Verified" below applies only to the named evidence; it does not certify every input.
 
+Final 2026-11-23 acceptance on the main branch after the teammate's cleanup is in
+[freeze readiness](FINAL_FREEZE_READINESS.md): UI A/B/C propagation with SQL probes,
+actual event replay, 1/10/20 read load and final regression. It fixes Decimal-string
+booking notification rendering missed by V6, with 81 unittest cases now passing.
+
 | Module / existing function | Implementation / dependencies | Current evidence and limits |
 |---|---|---|
 | Room type create/read/update/delete | `room_types.py`, `RoomTypeService`, Hotel ownership API | PASS: service regressions plus SQL create/update; V6 linked-room deletion returns 409 |

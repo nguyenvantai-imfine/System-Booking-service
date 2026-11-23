@@ -1,5 +1,11 @@
 # Docker / local validation runbook
 
+Final 2026-11-23 result and measured limitations: [freeze readiness](FINAL_FREEZE_READINESS.md).
+`python test/run_isolated_acceptance.py --allow-test-writes --docker --browser --freeze`
+adds the UI A/B/C SQL/event assertions; `python test/check_freeze_evidence.py load`
+then measures 1/10/20 concurrent reads of that new fixture. These do not enable
+external images, real email or actual payments.
+
 V6 validated on 2026-11-17: all nine application images rebuild from current source
 and run via the recovered-base/legacy-builder path. The 24-group Docker regression,
 8 additional lifecycle groups, 9 Admin UI mutations, Customer Golden Flow and

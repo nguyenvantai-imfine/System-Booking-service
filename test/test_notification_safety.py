@@ -92,6 +92,39 @@ class TestNotificationSafety(unittest.TestCase):
             algorithm=self.settings.JWT_ALGORITHM,
         )
 
+    def test_booking_decimal_event_is_delivered_and_deduplicated(self):
+        from src.core.email_sender import EmailSender
+        from src.services.notification_service import NotificationService
+
+        def payload():
+            return {
+                "_notification_event_key": "a" * 64,
+                "ma_booking": "DECIMAL-CONTRACT",
+                "email": "recipient@example.test",
+                "id_tai_khoan": 12,
+                "tong_tien": "2200000.00",
+                "danh_sach_phong": [{"so_phong": "D1", "gia_tai_thoi_diem_dat": "1000000.00"}],
+            }
+
+        with patch("src.services.notification_service.SessionLocal", self.Session), patch.object(
+            EmailSender, "send_email", return_value=(True, "Mock delivery")
+        ) as send:
+            for _ in range(2):
+                NotificationService.handle_message_queue_event("notification.booking.confirmed", payload())
+            send.assert_called_once()
+        with self.Session() as db:
+            row = db.query(self.models[1].ThongBaoModel).one()
+            self.assertEqual((row.loai_thong_bao, row.trang_thai, row.id_tai_khoan), ("BOOKING_CONFIRMED", "SENT", 12))
+            self.assertIn("2.200.000 đ", row.noi_dung.noi_dung_html)
+            self.assertIn("1.000.000 đ", row.noi_dung.noi_dung_html)
+
+    def test_invalid_notification_money_still_rejected(self):
+        from src.core.templates import render_booking_confirmed_email
+
+        for amount in ("not-money", "NaN", "Infinity"):
+            with self.subTest(amount=amount), self.assertRaises(ValueError):
+                render_booking_confirmed_email({"tong_tien": amount})
+
     def _notification_payload(self, recipient="recipient@example.test"):
         return {
             "loai_thong_bao": "SYSTEM",

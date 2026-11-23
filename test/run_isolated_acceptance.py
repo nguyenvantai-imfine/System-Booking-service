@@ -294,6 +294,8 @@ def run_flow():
 def main():
     if "--allow-test-writes" not in sys.argv:
         raise SystemExit("Pass --allow-test-writes to authorize fixtures in the dedicated acceptance databases.")
+    if "--freeze" in sys.argv and not {"--docker", "--browser"}.issubset(sys.argv):
+        raise SystemExit("--freeze requires --docker --browser")
     if CONFIG.get("MSSQL_PORT") != "11433" or CONFIG.get("GATEWAY_PORT") != "18080":
         raise SystemExit("Refusing a configuration outside the isolated acceptance ports.")
     hostname = subprocess.check_output(["docker","inspect","--format","{{.Config.Hostname}}","luxestay-acceptance-sqlserver-1"], text=True).strip()
@@ -309,7 +311,11 @@ def main():
         run_flow()
         if "--browser" in sys.argv:
             subprocess.run(["node",str(ROOT/"test/check_browser_flow.cjs")],cwd=ROOT,
-                env={**os.environ,"MOCK_INBOX_URL":f"http://127.0.0.1:{sink.server_port}","MOCK_INBOX_KEY":INBOX_KEY},check=True)
+                env={**os.environ,"MOCK_INBOX_URL":f"http://127.0.0.1:{sink.server_port}","MOCK_INBOX_KEY":INBOX_KEY,
+                     "FREEZE_ACCEPTANCE":"1" if "--freeze" in sys.argv else "0","TEST_PYTHON":sys.executable},check=True)
+            if "--freeze" in sys.argv:
+                from check_freeze_evidence import verify_ui
+                verify_ui(check, MESSAGES)
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
         print(f"FAIL: {error}", flush=True)

@@ -51,6 +51,7 @@ class TestRoomPriceTrustP12(unittest.TestCase):
         from src.main import app
         self.client = TestClient(app)
         self.auth_headers = {"Authorization": f"Bearer {make_token(10, 'CUSTOMER')}"}
+        self.arrival = date.today() + timedelta(days=30)
         # Unit tests must never inherit a developer SQL Server connection.
         from sqlalchemy import create_engine, event
         from sqlalchemy.orm import sessionmaker
@@ -76,8 +77,8 @@ class TestRoomPriceTrustP12(unittest.TestCase):
         """Tiêu chí nghiệm thu 1: Cố tình gửi gia: 1000 trong khi giá niêm yết là 1.500.000đ -> Bị từ chối 400"""
         payload = {
             "id_khach_san": 1,
-            "ngay_nhan_phong": "2026-11-20",
-            "ngay_tra_phong": "2026-11-22",
+            "ngay_nhan_phong": self.arrival.isoformat(),
+            "ngay_tra_phong": (self.arrival + timedelta(days=2)).isoformat(),
             "rooms": [
                 {
                     "id_phong": 101,
@@ -122,8 +123,8 @@ class TestRoomPriceTrustP12(unittest.TestCase):
         rand_room = random.randint(20000, 99999)
         payload = {
             "id_khach_san": 1,
-            "ngay_nhan_phong": "2026-11-20",
-            "ngay_tra_phong": "2026-11-23",  # 3 đêm
+            "ngay_nhan_phong": self.arrival.isoformat(),
+            "ngay_tra_phong": (self.arrival + timedelta(days=3)).isoformat(),  # 3 đêm
             "rooms": [
                 {
                     "id_phong": rand_room,
@@ -173,8 +174,8 @@ class TestRoomPriceTrustP12(unittest.TestCase):
         """Phòng không tồn tại trên Room Service (404) -> Từ chối 404"""
         payload = {
             "id_khach_san": 1,
-            "ngay_nhan_phong": "2026-11-20",
-            "ngay_tra_phong": "2026-11-22",
+            "ngay_nhan_phong": self.arrival.isoformat(),
+            "ngay_tra_phong": (self.arrival + timedelta(days=2)).isoformat(),
             "rooms": [
                 {
                     "id_phong": 99999,
@@ -202,8 +203,8 @@ class TestRoomPriceTrustP12(unittest.TestCase):
         """Phòng thuộc khách sạn khác (id_khach_san=2 != 1) -> Từ chối 400"""
         payload = {
             "id_khach_san": 1,
-            "ngay_nhan_phong": "2026-11-20",
-            "ngay_tra_phong": "2026-11-22",
+            "ngay_nhan_phong": self.arrival.isoformat(),
+            "ngay_tra_phong": (self.arrival + timedelta(days=2)).isoformat(),
             "rooms": [
                 {
                     "id_phong": 201,
@@ -238,8 +239,8 @@ class TestRoomPriceTrustP12(unittest.TestCase):
         """Phòng có trạng thái OCCUPIED / MAINTENANCE -> Từ chối 400"""
         payload = {
             "id_khach_san": 1,
-            "ngay_nhan_phong": "2026-11-20",
-            "ngay_tra_phong": "2026-11-22",
+            "ngay_nhan_phong": self.arrival.isoformat(),
+            "ngay_tra_phong": (self.arrival + timedelta(days=2)).isoformat(),
             "rooms": [
                 {
                     "id_phong": 103,
@@ -276,8 +277,8 @@ class TestRoomPriceTrustP12(unittest.TestCase):
         rand_room_fb = random.randint(20000, 99999)
         payload = {
             "id_khach_san": 1,
-            "ngay_nhan_phong": "2026-11-25",
-            "ngay_tra_phong": "2026-11-27",  # 2 đêm
+            "ngay_nhan_phong": self.arrival.isoformat(),
+            "ngay_tra_phong": (self.arrival + timedelta(days=2)).isoformat(),  # 2 đêm
             "rooms": [
                 {
                     "id_phong": rand_room_fb,

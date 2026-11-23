@@ -1,6 +1,10 @@
 // Uses only isolated acceptance endpoints; test email inbox remains in memory.
 const { chromium, request } = require('../logs/v4-browser/node_modules/playwright');
 const fs=require('fs');
+const {execFileSync}=require('child_process');
+const path=require('path');
+const freeze=process.env.FREEZE_ACCEPTANCE==='1';
+const sqlCheck=(...args)=>execFileSync(process.env.TEST_PYTHON||'python',[path.join(__dirname,'check_freeze_evidence.py'),...args.map(String)],{stdio:'pipe'});
 (async()=>{
  const api=await request.newContext({baseURL:'http://127.0.0.1:18080/api/v1/'});
  const checked=[];
@@ -26,7 +30,8 @@ const fs=require('fs');
    const response=await page.goto('http://localhost:13000'+path);
    if(!response.ok())throw new Error('Admin page '+path);checked.push('Admin '+path);
   }
-  await page.context().close();
+  const adminPage=page;
+  if(!freeze)await page.context().close();
   page=await browser.newPage();
   await page.route('**/*',route=>['image','font','media'].includes(route.request().resourceType()) ? route.abort() : route.continue());
   await page.goto('http://localhost:13001');
@@ -41,6 +46,30 @@ const fs=require('fs');
   const availability=page.waitForResponse(r=>r.url().includes('/rooms/available')&&r.request().method()==='GET');
   await page.getByRole('link',{name:hotel.ten_khach_san,exact:true}).click();
   if(!(await availability).ok())throw new Error('Room availability failed');
+  if(freeze){
+   async function setRoomStatus(status){
+    await adminPage.goto('http://localhost:13000/Rooms');
+    await adminPage.getByPlaceholder('Tìm theo số phòng, hạng phòng, ghi chú...').fill(room.so_phong);
+    const row=adminPage.getByRole('row').filter({hasText:room.so_phong});await row.waitFor();
+    const changed=adminPage.waitForResponse(r=>r.url().includes(`/rooms/${room.id_phong}/status`)&&r.request().method()==='PATCH');
+    await row.locator('select').selectOption(status);
+    if(!(await changed).ok())throw Error('Admin room status failed');
+    sqlCheck('room',room.id_phong,status);
+    const refreshed=page.waitForResponse(r=>r.url().includes('/rooms/available')&&r.request().method()==='GET');
+    await page.reload();const response=await refreshed;
+    if(!response.ok())throw Error('Customer availability refresh failed');
+    const rooms=await response.json();
+    if(rooms.some(r=>r.id_phong===room.id_phong)!==(status==='AVAILABLE'))throw Error('Customer received wrong room availability');
+    await page.waitForFunction(disabled=>{
+     const button=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Chọn phòng & Đặt ngay'));
+     return button&&button.disabled===disabled;
+    },status==='MAINTENANCE');
+   }
+   await setRoomStatus('MAINTENANCE');
+   checked.push('A: Admin room maintenance -> SQL -> Customer reload excludes room and disables booking');
+   await setRoomStatus('AVAILABLE');
+   checked.push('A: Admin restores room -> SQL -> Customer reload enables booking');
+  }
   await page.getByRole('button',{name:'Chọn phòng & Đặt ngay',exact:true}).click();
   await page.waitForURL('**/booking/checkout?**');
   if(new URL(page.url()).searchParams.get('room_id')!==String(room.id_phong))throw new Error('Wrong selected room');
@@ -49,9 +78,19 @@ const fs=require('fs');
   await page.getByPlaceholder('nguyenvana@gmail.com').fill('browser@example.com');
   await page.getByPlaceholder('0901234567').fill('0901234567');
   const otpResponse=page.waitForResponse(r=>r.url().includes('/generate-otp')&&r.request().method()==='POST');
+  const createdResponse=freeze?page.waitForResponse(r=>new URL(r.url()).pathname.replace(/\/$/,'')==='/api/v1/bookings'&&r.request().method()==='POST'):null;
   await page.getByRole('button',{name:/Xác nhận và Thanh toán/}).click();
   const generated=await otpResponse; if(!generated.ok())throw new Error('Generate OTP HTTP '+generated.status());
   const txn=(await generated.json()).ma_giao_dich_gateway;
+  if(freeze){
+   const response=await createdResponse;if(!response.ok())throw Error('Customer booking creation failed');
+   const created=await response.json();sqlCheck('booking',created.id_dat_phong,'PENDING_PAYMENT');
+   await adminPage.goto('http://localhost:13000/Bookings');
+   await adminPage.getByPlaceholder('Tìm theo mã booking, tên khách, email, SĐT...').fill(created.ma_booking);
+   const row=adminPage.getByRole('row').filter({hasText:created.ma_booking});
+   await row.getByText('Chờ thanh toán (Giữ chỗ)',{exact:true}).waitFor();
+   checked.push('B: Customer UI booking -> SQL pending hold -> Admin booking list');
+  }
   let code;
   for(let i=0;i<50&&!code;i++){
    const response=await fetch(process.env.MOCK_INBOX_URL+'/?txn='+encodeURIComponent(txn),{headers:{'X-Test-Inbox-Key':process.env.MOCK_INBOX_KEY}});
@@ -88,6 +127,24 @@ const fs=require('fs');
   await page.goto('http://localhost:13001/my-bookings');
   await page.getByText(payment.ma_booking,{exact:false}).first().waitFor();
   checked.push('Browser booking history contains the confirmed booking');
+  if(freeze){
+   sqlCheck('booking',payment.id_dat_phong,'CONFIRMED');
+   await adminPage.goto('http://localhost:13000/Bookings');
+   await adminPage.getByPlaceholder('Tìm theo mã booking, tên khách, email, SĐT...').fill(payment.ma_booking);
+   const row=adminPage.getByRole('row').filter({hasText:payment.ma_booking});
+   await row.getByText('Đã xác nhận',{exact:true}).waitFor();
+   adminPage.on('dialog',dialog=>dialog.accept());
+   const cancelled=adminPage.waitForResponse(r=>r.url().includes(`/bookings/${payment.id_dat_phong}/cancel`)&&r.request().method()==='PATCH');
+   await row.getByTitle('Hủy đơn & nhả phòng',{exact:true}).click();
+   if(!(await cancelled).ok())throw Error('Admin cancellation failed');
+   sqlCheck('booking',payment.id_dat_phong,'CANCELLED');
+   const history=page.waitForResponse(r=>new URL(r.url()).pathname.replace(/\/$/,'')==='/api/v1/bookings'&&r.request().method()==='GET');
+   await page.reload();const historyResponse=await history;if(!historyResponse.ok())throw Error('Customer history refresh failed');
+   if(!(await historyResponse.json()).items.some(b=>b.id_dat_phong===payment.id_dat_phong&&b.trang_thai==='CANCELLED'))throw Error('Cancelled booking missing from customer history');
+   await page.getByRole('link',{name:payment.ma_booking,exact:true}).locator('xpath=../..').getByText('Đã hủy',{exact:true}).waitFor();
+   checked.push('B: Admin sees confirmed customer booking, cancels -> SQL -> Customer cancelled history');
+   fs.writeFileSync('logs/freeze-ui-fixture.json',JSON.stringify({hotel_id:hotel.id_khach_san,room_id:room.id_phong,booking_id:payment.id_dat_phong,booking_code:payment.ma_booking,transaction:txn},null,2));
+  }
   fs.writeFileSync('logs/v4-browser-results.json',JSON.stringify({status:'PASS',checks:checked},null,2));
   console.log('PASS: Browser login, admin pages, checkout, OTP, E-ticket and history');
  } finally {await browser.close();await api.dispose();}

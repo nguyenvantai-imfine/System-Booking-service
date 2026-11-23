@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal, InvalidOperation
 from typing import Dict, Any
 from jinja2 import Environment
 
@@ -7,6 +8,17 @@ _HTML_ESCAPE_TEMPLATE = Environment(autoescape=True).from_string("{{ value }}")
 
 def escape_html(value: Any) -> str:
     return _HTML_ESCAPE_TEMPLATE.render(value=value)
+
+
+def format_price(value: Any) -> str:
+    """Accept the Decimal strings published by Booking without a float conversion."""
+    try:
+        amount = Decimal(str(value))
+    except InvalidOperation as exc:
+        raise ValueError("Invalid notification monetary amount") from exc
+    if not amount.is_finite():
+        raise ValueError("Invalid notification monetary amount")
+    return f"{int(amount):,} đ".replace(",", ".")
 
 def render_booking_confirmed_email(data: Dict[str, Any]) -> tuple[str, str, str]:
     """
@@ -20,7 +32,7 @@ def render_booking_confirmed_email(data: Dict[str, Any]) -> tuple[str, str, str]
     ngay_nhan = data.get("ngay_nhan_phong", "---")
     ngay_tra = data.get("ngay_tra_phong", "---")
     tong_tien = data.get("tong_tien", 0)
-    formatted_price = f"{int(tong_tien):,} đ".replace(",", ".")
+    formatted_price = format_price(tong_tien)
     phong_list = data.get("danh_sach_phong", [])
     if isinstance(phong_list, str):
         try:
@@ -32,7 +44,7 @@ def render_booking_confirmed_email(data: Dict[str, Any]) -> tuple[str, str, str]
     for p in phong_list:
         so_phong = escape_html(p.get("so_phong", "Phòng tiêu chuẩn"))
         ten_loai = escape_html(p.get("ten_loai_phong", "Hạng phòng Deluxe"))
-        gia = f"{int(p.get('gia_tai_thoi_diem_dat', 0)):,} đ".replace(",", ".")
+        gia = format_price(p.get('gia_tai_thoi_diem_dat', 0))
         phong_rows_html += f"""
         <tr>
             <td style="padding: 10px 12px; border-bottom: 1px solid #edf2f7; font-weight: 600; color: #1a202c;">{so_phong}</td>
