@@ -558,7 +558,7 @@ export enum PhuongThucThanhToan {
   CREDIT_CARD = "CREDIT_CARD",
   CASH = "CASH",
 }
-export type TrangThaiThanhToan = "PENDING" | "SUCCESS" | "FAILED" | "REFUNDED";
+export type TrangThaiThanhToan = "PENDING" | "SUCCESS" | "FAILED" | "REFUNDED" | "SYNC_FAILED";
 
 export interface GenerateOtpRequest {
   ma_giao_dich_gateway: string;

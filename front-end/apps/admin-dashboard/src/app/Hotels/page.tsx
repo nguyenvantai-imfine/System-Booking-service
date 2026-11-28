@@ -25,7 +25,8 @@ import {
   CheckCircle2,
   SlidersHorizontal,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
+import { ApiError } from "@repo/api-client";
+import { apiClient, getApiErrorMessage } from "@/lib/api";
 import type {
   KhachSanBrief,
   KhachSanDetail,
@@ -127,12 +128,10 @@ export default function HotelsPage() {
       setHotels(res.items || []);
     } catch (err: unknown) {
       console.error("Lỗi tải danh sách khách sạn:", err);
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Không thể kết nối đến Hotel Service.";
       setError(
-        `${msg}. Vui lòng kiểm tra xem Backend FastAPI (cổng 8000) đã được khởi chạy chưa.`
+        err instanceof ApiError && err.statusCode >= 500
+          ? "Hotel Service đang tạm thời không khả dụng. Vui lòng thử lại sau khi dịch vụ hoạt động."
+          : getApiErrorMessage(err, "Không thể tải danh sách khách sạn.")
       );
     } finally {
       setLoading(false);

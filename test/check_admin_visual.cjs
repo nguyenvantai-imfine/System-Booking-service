@@ -151,6 +151,12 @@ const assert=(condition,message)=>{if(!condition)throw Error(message)};
   await page.goto(base+'/');await settle();
   for(const width of [1440,768,390]){
    await page.setViewportSize({width,height:900});
+   const incomplete=page.getByText('Danh sách đơn được phân trang; chưa đủ dữ liệu để tổng hợp theo trạng thái.',{exact:true});
+   if(await incomplete.count()){
+    assert(await page.locator('.recharts-legend-item-text').count()===0,'Overview rendered a misleading chart from an incomplete booking page');
+    await shot('overview',width);results.push({check:'Overview labels incomplete booking distribution instead of rendering a partial chart',width});
+    continue;
+   }
    const ratios=await page.locator('.recharts-legend-item-text').evaluateAll(labels=>labels.map(label=>{
     const channels=getComputedStyle(label).color.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});
     const luminance=channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;

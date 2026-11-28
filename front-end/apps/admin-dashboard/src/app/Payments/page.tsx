@@ -30,6 +30,27 @@ import type {
   PhuongThucThanhToan,
 } from "@repo/types";
 
+const getIpnFeedback = (
+  payment: ThanhToanItem,
+  requestedStatus: "SUCCESS" | "FAILED"
+): { type: "success" | "error"; text: string } => {
+  if (payment.trang_thai === "SYNC_FAILED") {
+    return {
+      type: "error",
+      text: `Giao dịch ${payment.ma_giao_dich_gateway} cần đối soát: chưa xác minh được trạng thái Booking ${payment.ma_booking}.`,
+    };
+  }
+  if (payment.trang_thai !== requestedStatus) {
+    return {
+      type: "error",
+      text: `IPN trả trạng thái ${payment.trang_thai} cho giao dịch ${payment.ma_giao_dich_gateway}. Vui lòng kiểm tra lại.`,
+    };
+  }
+  return requestedStatus === "SUCCESS"
+    ? { type: "success", text: `Giao dịch ${payment.ma_giao_dich_gateway} thành công; Booking ${payment.ma_booking} đã được xác nhận.` }
+    : { type: "success", text: `Giao dịch ${payment.ma_giao_dich_gateway} đã chuyển FAILED; trạng thái Booking không đổi.` };
+};
+
 export default function PaymentsPage() {
   const [payments, setPayments] = useState<ThanhToanItem[]>([]);
   const [stats, setStats] = useState<PaymentStats>({
@@ -60,7 +81,7 @@ export default function PaymentsPage() {
   // Modal Sandbox IPN
   const [isIpnModalOpen, setIsIpnModalOpen] = useState(false);
   const [ipnTxnGateway, setIpnTxnGateway] = useState("");
-  const [ipnStatus, setIpnStatus] = useState<TrangThaiThanhToan>("SUCCESS");
+  const [ipnStatus, setIpnStatus] = useState<"SUCCESS" | "FAILED">("SUCCESS");
   const [ipnNote, setIpnNote] = useState("");
   const [isSubmittingIpn, setIsSubmittingIpn] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -125,15 +146,12 @@ export default function PaymentsPage() {
   // Kích hoạt mô phỏng IPN nhanh từ dòng dữ liệu
   const handleQuickSimulateIpn = async (payment: ThanhToanItem, status: "SUCCESS" | "FAILED") => {
     try {
-      await apiClient.simulateIpn({
+      const outcome = await apiClient.simulateIpn({
         ma_giao_dich_gateway: payment.ma_giao_dich_gateway,
         trang_thai: status,
         note: `Mô phỏng IPN ${status} từ Admin Dashboard`,
       });
-      setToastMessage({
-        type: "success",
-        text: `Đã mô phỏng IPN ${status} cho GD ${payment.ma_giao_dich_gateway}. Đơn booking ${payment.ma_booking} đã được cập nhật!`,
-      });
+      setToastMessage(getIpnFeedback(outcome, status));
       fetchPayments();
       fetchStats();
     } catch (err: any) {
@@ -155,20 +173,22 @@ export default function PaymentsPage() {
     }
     setIsSubmittingIpn(true);
     try {
-      await apiClient.simulateIpn({
+      const outcome = await apiClient.simulateIpn({
         ma_giao_dich_gateway: ipnTxnGateway.trim(),
         trang_thai: ipnStatus,
         note: ipnNote || "Sandbox IPN simulation",
       });
-      setToastMessage({
-        type: "success",
-        text: `Callback IPN (${ipnStatus}) gửi thành công!`,
-      });
+      const feedback = getIpnFeedback(outcome, ipnStatus);
+      setToastMessage(feedback);
+      fetchPayments();
+      fetchStats();
+      if (feedback.type === "error") {
+        setFormError(feedback.text);
+        return;
+      }
       setIsIpnModalOpen(false);
       setIpnTxnGateway("");
       setIpnNote("");
-      fetchPayments();
-      fetchStats();
     } catch (err: any) {
       setFormError(getApiErrorMessage(err, "Lỗi mô phỏng callback IPN."));
       setToastMessage({
@@ -201,6 +221,13 @@ export default function PaymentsPage() {
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
             <XCircle className="w-3.5 h-3.5 text-rose-600" />
             Thất bại
+          </span>
+        );
+      case "SYNC_FAILED":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-800 border border-orange-200">
+            <AlertCircle className="w-3.5 h-3.5 text-orange-700" />
+            Cần đối soát
           </span>
         );
       case "REFUNDED":
@@ -612,7 +639,7 @@ export default function PaymentsPage() {
                 </label>
                 <select
                   value={ipnStatus}
-                  onChange={(e) => setIpnStatus(e.target.value as TrangThaiThanhToan)}
+                  onChange={(e) => setIpnStatus(e.target.value as "SUCCESS" | "FAILED")}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" id="payments-field-1"
                 >
                   <option value="SUCCESS">SUCCESS (Thanh toán thành công)</option>
