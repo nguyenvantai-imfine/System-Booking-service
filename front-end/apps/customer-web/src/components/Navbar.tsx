@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { apiClient } from "@/lib/api";
 import {
   Hotel,
   Compass,
@@ -16,6 +17,7 @@ import {
   Ticket,
   ChevronDown,
   Sparkles,
+  Bell,
 } from "lucide-react";
 
 export function Navbar() {
@@ -23,6 +25,8 @@ export function Navbar() {
   const { user, isAuthenticated, logout, openAuthModal } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const navLinks = [
     { name: "Khám phá", href: "/", icon: Compass },
@@ -30,6 +34,38 @@ export function Navbar() {
     { name: "Điểm đến hot", href: "/#destinations", icon: Hotel },
     { name: "Ưu đãi", href: "/#promotions", icon: Tag },
   ];
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setUserDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Fetch unread notifications count from Notification Service
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadCount(0);
+      return;
+    }
+    let cancelled = false;
+    apiClient
+      .getNotifications({ page: 1, page_size: 30 })
+      .then((res) => {
+        if (cancelled) return;
+        const items = Array.isArray(res?.items) ? res.items : [];
+        setUnreadCount(items.filter((item) => !item.is_read).length);
+      })
+      .catch(() => {
+        if (!cancelled) setUnreadCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, pathname]);
 
   return (
     <header className="sticky top-0 z-50 w-full glass-panel border-b border-slate-200/80 shadow-xs">
@@ -78,60 +114,99 @@ export function Navbar() {
           </nav>
 
           {/* User & Actions */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-2.5">
             {isAuthenticated ? (
-              <div className="relative">
-                <button
-                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                  className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-100/80 hover:bg-slate-200/70 border border-slate-200 text-slate-800 font-medium text-sm transition-all shadow-xs"
+              <>
+                <Link
+                  href="/notifications"
+                  aria-label="Hộp thư thông báo"
+                  className={`relative p-2.5 rounded-xl border transition-colors ${
+                    pathname === "/notifications"
+                      ? "bg-indigo-50 border-indigo-200 text-indigo-700"
+                      : "bg-white/80 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
                 >
-                  <div className="w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs uppercase">
-                    {user?.ho_ten?.charAt(0) || "U"}
-                  </div>
-                  <span className="max-w-[120px] truncate text-slate-900 font-semibold">
-                    {user?.ho_ten || "Khách hàng"}
-                  </span>
-                  <ChevronDown className="w-4 h-4 text-slate-500" />
-                </button>
+                  <Bell className="w-4 h-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  )}
+                </Link>
 
-                {userDropdownOpen && (
-                  <div
-                    className="absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-slate-200/90 shadow-xl py-2 z-50 animate-in fade-in-50 duration-150"
-                    onMouseLeave={() => setUserDropdownOpen(false)}
+                <div className="relative" ref={dropdownRef}>
+                  <button
+                    onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                    className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-100/80 hover:bg-slate-200/70 border border-slate-200 text-slate-800 font-medium text-sm transition-all shadow-xs"
                   >
-                    <div className="px-4 py-2.5 border-b border-slate-100">
-                      <p className="text-xs text-slate-500 font-medium">Đăng nhập với</p>
-                      <p className="text-sm font-semibold text-slate-900 truncate">
-                        {user?.email}
-                      </p>
+                    <div className="w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs uppercase">
+                      {user?.ho_ten?.charAt(0) || "U"}
                     </div>
+                    <span className="max-w-[120px] truncate text-slate-900 font-semibold">
+                      {user?.ho_ten || "Khách hàng"}
+                    </span>
+                    <ChevronDown className="w-4 h-4 text-slate-500" />
+                  </button>
 
-                    <div className="py-1">
-                      <Link
-                        href="/my-bookings"
-                        onClick={() => setUserDropdownOpen(false)}
-                        className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 font-medium"
-                      >
-                        <Ticket className="w-4 h-4 text-indigo-600" />
-                        Đơn đặt phòng của tôi
-                      </Link>
-                    </div>
+                  {userDropdownOpen && (
+                    <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white border border-slate-200/90 shadow-xl py-2 z-50">
+                      <div className="px-4 py-2.5 border-b border-slate-100">
+                        <p className="text-xs text-slate-500 font-medium">Đăng nhập với</p>
+                        <p className="text-sm font-semibold text-slate-900 truncate">
+                          {user?.email}
+                        </p>
+                      </div>
 
-                    <div className="pt-1 border-t border-slate-100">
-                      <button
-                        onClick={() => {
-                          setUserDropdownOpen(false);
-                          logout();
-                        }}
-                        className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 font-medium"
-                      >
-                        <LogOut className="w-4 h-4" />
-                        Đăng xuất
-                      </button>
+                      <div className="py-1">
+                        <Link
+                          href="/my-bookings"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 font-medium"
+                        >
+                          <Ticket className="w-4 h-4 text-indigo-600" />
+                          Đơn đặt phòng của tôi
+                        </Link>
+                        <Link
+                          href="/notifications"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="w-full flex items-center justify-between px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 font-medium"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Bell className="w-4 h-4 text-indigo-600" />
+                            Thông báo của tôi
+                          </span>
+                          {unreadCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">
+                              {unreadCount}
+                            </span>
+                          )}
+                        </Link>
+                        <Link
+                          href="/profile"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 font-medium"
+                        >
+                          <UserIcon className="w-4 h-4 text-indigo-600" />
+                          Hồ sơ cá nhân
+                        </Link>
+                      </div>
+
+                      <div className="pt-1 border-t border-slate-100">
+                        <button
+                          onClick={() => {
+                            setUserDropdownOpen(false);
+                            logout();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 font-medium"
+                        >
+                          <LogOut className="w-4 h-4" />
+                          Đăng xuất
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              </>
             ) : (
               <div className="flex items-center gap-2.5">
                 <button
@@ -142,20 +217,33 @@ export function Navbar() {
                 </button>
                 <button
                   onClick={() => openAuthModal("register")}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all hover:scale-[1.02]"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all"
                 >
                   <Sparkles className="w-4 h-4" />
-                  Đăng ký nhận ưu đãi
+                  Đăng ký
                 </button>
               </div>
             )}
           </div>
 
           {/* Mobile Menu Toggle Button */}
-          <div className="flex md:hidden items-center">
+          <div className="flex md:hidden items-center gap-2">
+            {isAuthenticated && (
+              <Link
+                href="/notifications"
+                aria-label="Hộp thư thông báo"
+                className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500" />
+                )}
+              </Link>
+            )}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              aria-label="Mở menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -185,7 +273,7 @@ export function Navbar() {
 
           <div className="pt-3 border-t border-slate-100">
             {isAuthenticated ? (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <div className="px-3 py-1">
                   <p className="text-xs text-slate-500">Xin chào</p>
                   <p className="font-semibold text-slate-900">{user?.ho_ten}</p>
@@ -197,6 +285,29 @@ export function Navbar() {
                 >
                   <Ticket className="w-4 h-4 text-indigo-600" />
                   Đơn đặt phòng của tôi
+                </Link>
+                <Link
+                  href="/notifications"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 font-medium hover:bg-slate-100"
+                >
+                  <span className="flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-indigo-600" />
+                    Thông báo của tôi
+                  </span>
+                  {unreadCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">
+                      {unreadCount}
+                    </span>
+                  )}
+                </Link>
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-700 font-medium hover:bg-slate-100"
+                >
+                  <UserIcon className="w-4 h-4 text-indigo-600" />
+                  Hồ sơ cá nhân
                 </Link>
                 <button
                   onClick={() => {

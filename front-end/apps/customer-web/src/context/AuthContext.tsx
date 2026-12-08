@@ -29,6 +29,7 @@ interface AuthContextType {
     sdt?: string;
   }) => Promise<boolean>;
   logout: () => void;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -164,6 +165,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const refreshUser = async () => {
+    try {
+      const me = await apiClient.getMe();
+      const profile = me.profile || me.nguoi_dung;
+      const fullName =
+        profile?.ho_va_ten ||
+        (profile ? [profile.ho, profile.ten].filter(Boolean).join(" ") : "") ||
+        me.ten_dang_nhap;
+      const updated: CustomerUser = {
+        id: me.id_tai_khoan,
+        ho_ten: fullName || me.ten_dang_nhap,
+        email: me.email,
+        sdt: me.sdt || undefined,
+        vai_tro: me.vai_tro,
+      };
+      localStorage.setItem("customer_user", JSON.stringify(updated));
+      setUser(updated);
+    } catch (err) {
+      console.error("Failed to refresh customer profile:", err);
+    }
+  };
+
   const logout = () => {
     localStorage.removeItem("customer_token");
     localStorage.removeItem("customer_user");
@@ -185,6 +208,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         register,
         logout,
+        refreshUser,
       }}
     >
       {children}

@@ -237,9 +237,9 @@ export class ApiClient {
   }
 
   public async updateProfile(
-    data: Partial<NguoiDungProfile>
-  ): Promise<NguoiDungProfile> {
-    return this.request<NguoiDungProfile>(
+    data: Partial<NguoiDungProfile> & { sdt?: string | null }
+  ): Promise<TaiKhoanResponse> {
+    return this.request<TaiKhoanResponse>(
       "/users/me",
       { method: "PUT", body: JSON.stringify(data) },
       this.userServiceUrl

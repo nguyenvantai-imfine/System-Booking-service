@@ -6,16 +6,19 @@ import { SearchBar } from "@/components/SearchBar";
 import { HotelCard } from "@/components/HotelCard";
 import { apiClient } from "@/lib/api";
 import {
+  enrichHotels,
+  getFavoriteHotelIds,
+  type EnrichedHotel,
+} from "@/lib/hotel-enrichment";
+import {
   SlidersHorizontal,
-  Star,
-  DollarSign,
-  Wifi,
-  Waves,
-  Utensils,
-  MapPin,
   RefreshCw,
   SearchX,
   AlertCircle,
+  Heart,
+  Users,
+  Sparkles,
+  Check,
 } from "lucide-react";
 
 function SearchContent() {
@@ -28,27 +31,48 @@ function SearchContent() {
   const adults = parseInt(searchParams.get("adults") || "2", 10);
   const children = parseInt(searchParams.get("children") || "0", 10);
   const rooms = parseInt(searchParams.get("rooms") || "1", 10);
+  const totalGuests = adults + children;
 
-  const [hotels, setHotels] = useState<any[]>([]);
+  const [hotels, setHotels] = useState<EnrichedHotel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Filter States
-  const [selectedStars, setSelectedStars] = useState<number[]>([]);
+  // Interactive Filter States
   const [selectedPriceRange, setSelectedPriceRange] = useState<string>("all");
+  const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [matchGuestCapacity, setMatchGuestCapacity] = useState(false);
   const [sortBy, setSortBy] = useState<string>("popular");
+  const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    setFavoriteIds(getFavoriteHotelIds());
+  }, []);
 
   const fetchHotels = useCallback(async () => {
     setIsLoading(true);
     setErrorMessage("");
     try {
-      const queryParams: any = { page: 1, page_size: 30 };
+      const queryParams: any = { page: 1, page_size: 30, trang_thai: "HOAT_DONG" };
       if (city) queryParams.city = city;
       if (keyword) queryParams.keyword = keyword;
 
-      const res = await apiClient.getHotels(queryParams);
+      let res = await apiClient.getHotels(queryParams);
+      let rawItems = Array.isArray(res?.items) ? res.items : [];
 
-      setHotels(Array.isArray(res?.items) ? res.items : []);
+      // Fallback: if searching by `city` returned 0, try matching hotel name/address via `keyword`
+      if (rawItems.length === 0 && city && !keyword) {
+        res = await apiClient.getHotels({
+          page: 1,
+          page_size: 30,
+          trang_thai: "HOAT_DONG",
+          keyword: city,
+        });
+        rawItems = Array.isArray(res?.items) ? res.items : [];
+      }
+
+      const enriched = await enrichHotels(rawItems);
+      setHotels(enriched);
     } catch (err: any) {
       console.error("API search error:", err);
       setErrorMessage("Không thể kết nối đến máy chủ. Vui lòng thử lại sau.");
@@ -62,69 +86,99 @@ function SearchContent() {
     fetchHotels();
   }, [fetchHotels]);
 
-  // Client-side Filter & Sort
+  // Dynamic list of all real amenities across loaded hotels
+  const availableAmenities = useMemo(() => {
+    const counts = new Map<string, number>();
+    hotels.forEach((hotel) => {
+      hotel.amenities.forEach((a) => {
+        counts.set(a, (counts.get(a) || 0) + 1);
+      });
+    });
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "vi"))
+      .map(([name, count]) => ({ name, count }));
+  }, [hotels]);
+
+  const toggleAmenity = (amenity: string) => {
+    setSelectedAmenities((prev) =>
+      prev.includes(amenity) ? prev.filter((item) => item !== amenity) : [...prev, amenity],
+    );
+  };
+
+  const resetFilters = () => {
+    setSelectedPriceRange("all");
+    setSelectedAmenities([]);
+    setOnlyFavorites(false);
+    setMatchGuestCapacity(false);
+  };
+
+  const hasActiveFilters =
+    selectedPriceRange !== "all" ||
+    selectedAmenities.length > 0 ||
+    onlyFavorites ||
+    matchGuestCapacity;
+
+  // Client-side Filter & Sort using REAL enriched data from Hotel + Room Service
   const filteredHotels = useMemo(() => {
     let result = [...hotels];
 
-    // Star filter
-    if (selectedStars.length > 0) {
-      result = result.filter(
-        (hotel) =>
-          typeof hotel.so_sao === "number" &&
-          selectedStars.includes(hotel.so_sao),
-      );
-    }
-
-    // Price range filter
     if (selectedPriceRange === "under1m") {
-      result = result.filter(
-        (hotel) => typeof hotel.gia_thap_nhat === "number" && hotel.gia_thap_nhat < 1000000,
-      );
+      result = result.filter((h) => h.minPrice !== null && h.minPrice < 1000000);
     } else if (selectedPriceRange === "1m-2m") {
-      result = result.filter((h) => {
-        const price = h.gia_thap_nhat;
-        return typeof price === "number" && price >= 1000000 && price <= 2000000;
-      });
-    } else if (selectedPriceRange === "2m-4m") {
-      result = result.filter((h) => {
-        const price = h.gia_thap_nhat;
-        return typeof price === "number" && price > 2000000 && price <= 4000000;
-      });
-    } else if (selectedPriceRange === "above4m") {
       result = result.filter(
-        (hotel) => typeof hotel.gia_thap_nhat === "number" && hotel.gia_thap_nhat > 4000000,
+        (h) => h.minPrice !== null && h.minPrice >= 1000000 && h.minPrice <= 2000000,
+      );
+    } else if (selectedPriceRange === "2m-4m") {
+      result = result.filter(
+        (h) => h.minPrice !== null && h.minPrice > 2000000 && h.minPrice <= 4000000,
+      );
+    } else if (selectedPriceRange === "above4m") {
+      result = result.filter((h) => h.minPrice !== null && h.minPrice > 4000000);
+    }
+
+    if (selectedAmenities.length > 0) {
+      result = result.filter((hotel) =>
+        selectedAmenities.every((am) => hotel.amenities.includes(am)),
       );
     }
 
-    // Sort
+    if (onlyFavorites) {
+      result = result.filter((hotel) => favoriteIds.includes(hotel.id_khach_san));
+    }
+
+    if (matchGuestCapacity) {
+      result = result.filter(
+        (hotel) => hotel.maxGuestCapacity === 0 || hotel.maxGuestCapacity >= totalGuests,
+      );
+    }
+
     if (sortBy === "price_asc") {
       result.sort(
         (a, b) =>
-          (a.gia_thap_nhat ?? Number.POSITIVE_INFINITY) -
-          (b.gia_thap_nhat ?? Number.POSITIVE_INFINITY),
+          (a.minPrice ?? Number.POSITIVE_INFINITY) -
+          (b.minPrice ?? Number.POSITIVE_INFINITY),
       );
     } else if (sortBy === "price_desc") {
       result.sort(
         (a, b) =>
-          (b.gia_thap_nhat ?? Number.NEGATIVE_INFINITY) -
-          (a.gia_thap_nhat ?? Number.NEGATIVE_INFINITY),
+          (b.minPrice ?? Number.NEGATIVE_INFINITY) -
+          (a.minPrice ?? Number.NEGATIVE_INFINITY),
       );
-    } else if (sortBy === "rating") {
-      result.sort(
-        (a, b) =>
-          (b.diem_danh_gia ?? Number.NEGATIVE_INFINITY) -
-          (a.diem_danh_gia ?? Number.NEGATIVE_INFINITY),
-      );
+    } else if (sortBy === "name_asc") {
+      result.sort((a, b) => a.ten_khach_san.localeCompare(b.ten_khach_san, "vi"));
     }
 
     return result;
-  }, [hotels, selectedStars, selectedPriceRange, sortBy]);
-
-  const toggleStar = (star: number) => {
-    setSelectedStars((prev) =>
-      prev.includes(star) ? prev.filter((s) => s !== star) : [...prev, star]
-    );
-  };
+  }, [
+    hotels,
+    selectedPriceRange,
+    selectedAmenities,
+    onlyFavorites,
+    matchGuestCapacity,
+    favoriteIds,
+    totalGuests,
+    sortBy,
+  ]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -132,6 +186,7 @@ function SearchContent() {
       <div>
         <SearchBar
           initialCity={city}
+          initialKeyword={keyword}
           initialCheckIn={checkIn}
           initialCheckOut={checkOut}
           initialAdults={adults}
@@ -145,18 +200,16 @@ function SearchContent() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left Sidebar Filters */}
         <aside className="lg:col-span-3 space-y-6">
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-6">
+          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-6 sticky top-24">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2 text-slate-900 font-bold text-base">
                 <SlidersHorizontal className="w-5 h-5 text-indigo-600" />
                 <span>Bộ lọc tìm kiếm</span>
               </div>
-              {(selectedStars.length > 0 || selectedPriceRange !== "all") && (
+              {hasActiveFilters && (
                 <button
-                  onClick={() => {
-                    setSelectedStars([]);
-                    setSelectedPriceRange("all");
-                  }}
+                  type="button"
+                  onClick={resetFilters}
                   className="text-xs font-semibold text-indigo-600 hover:underline"
                 >
                   Đặt lại
@@ -164,32 +217,37 @@ function SearchContent() {
               )}
             </div>
 
-            {/* Star Rating Filter */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Hạng sao khách sạn
-              </h4>
-              <div className="space-y-2">
-                {[5, 4, 3].map((star) => (
-                  <label
-                    key={star}
-                    className="flex items-center gap-2.5 text-sm font-medium text-slate-700 cursor-pointer select-none"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedStars.includes(star)}
-                      onChange={() => toggleStar(star)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
-                    />
-                    <div className="flex items-center gap-1">
-                      {Array.from({ length: star }).map((_, i) => (
-                        <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                      ))}
-                      <span className="text-xs text-slate-500 ml-1">({star} sao)</span>
-                    </div>
-                  </label>
-                ))}
-              </div>
+            {/* Quick Toggles */}
+            <div className="space-y-2.5">
+              <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50/50 cursor-pointer select-none transition-colors">
+                <span className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <Heart
+                    className={`w-4 h-4 ${
+                      onlyFavorites ? "fill-rose-500 text-rose-500" : "text-rose-500"
+                    }`}
+                  />
+                  Đã lưu yêu thích ({favoriteIds.length})
+                </span>
+                <input
+                  type="checkbox"
+                  checked={onlyFavorites}
+                  onChange={(e) => setOnlyFavorites(e.target.checked)}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50/50 cursor-pointer select-none transition-colors">
+                <span className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <Users className="w-4 h-4 text-indigo-600" />
+                  Đủ chỗ cho {totalGuests} khách
+                </span>
+                <input
+                  type="checkbox"
+                  checked={matchGuestCapacity}
+                  onChange={(e) => setMatchGuestCapacity(e.target.checked)}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                />
+              </label>
             </div>
 
             {/* Price Range Filter */}
@@ -201,8 +259,8 @@ function SearchContent() {
                 {[
                   { id: "all", label: "Tất cả mức giá" },
                   { id: "under1m", label: "Dưới 1.000.000 ₫" },
-                  { id: "1m-2m", label: "1.000.000 ₫ - 2.000.000 ₫" },
-                  { id: "2m-4m", label: "2.000.000 ₫ - 4.000.000 ₫" },
+                  { id: "1m-2m", label: "1.000.000 ₫ – 2.000.000 ₫" },
+                  { id: "2m-4m", label: "2.000.000 ₫ – 4.000.000 ₫" },
                   { id: "above4m", label: "Trên 4.000.000 ₫" },
                 ].map((item) => (
                   <label
@@ -222,23 +280,46 @@ function SearchContent() {
               </div>
             </div>
 
-            {/* Popular Amenities Filter */}
-            <div className="space-y-3 pt-4 border-t border-slate-100">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Tiện ích phổ biến
-              </h4>
-              <div className="space-y-2 text-xs text-slate-600">
-                <span className="flex items-center gap-2">
-                  <Waves className="w-3.5 h-3.5 text-sky-500" /> Hồ bơi vô cực
-                </span>
-                <span className="flex items-center gap-2">
-                  <Wifi className="w-3.5 h-3.5 text-indigo-500" /> Wifi tốc độ cao
-                </span>
-                <span className="flex items-center gap-2">
-                  <Utensils className="w-3.5 h-3.5 text-amber-500" /> Bữa sáng buffet
-                </span>
+            {/* Real Interactive Amenities Filter */}
+            {availableAmenities.length > 0 && (
+              <div className="space-y-3 pt-4 border-t border-slate-100">
+                <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+                  Tiện ích khách sạn
+                </h4>
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {availableAmenities.map(({ name, count }) => {
+                    const checked = selectedAmenities.includes(name);
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => toggleAmenity(name)}
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-all text-left border ${
+                          checked
+                            ? "bg-indigo-50 border-indigo-300 text-indigo-800 font-semibold"
+                            : "bg-white border-slate-200/70 text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
+                              checked
+                                ? "bg-indigo-600 border-indigo-600 text-white"
+                                : "border-slate-300 bg-white"
+                            }`}
+                          >
+                            {checked && <Check className="w-3 h-3" />}
+                          </span>
+                          <span className="truncate">{name}</span>
+                        </span>
+                        <span className="text-[11px] text-slate-400 shrink-0">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </aside>
 
@@ -247,32 +328,37 @@ function SearchContent() {
           {/* Results Summary Bar */}
           <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                {city ? `Khách sạn tại ${city}` : "Tất cả khách sạn"}
-              </h2>
+              <h1 className="text-base sm:text-lg font-extrabold text-slate-900">
+                {city
+                  ? `Khách sạn tại ${city}`
+                  : keyword
+                    ? `Kết quả tìm kiếm "${keyword}"`
+                    : "Tất cả khách sạn đang hoạt động"}
+              </h1>
               <p className="text-xs text-slate-500 mt-0.5">
                 Tìm thấy{" "}
                 <span className="font-bold text-indigo-600">
                   {filteredHotels.length}
                 </span>{" "}
-                không gian nghỉ dưỡng phù hợp
+                khách sạn phù hợp
+                {checkIn && checkOut ? ` · ${checkIn} → ${checkOut}` : ""}
               </p>
             </div>
 
             {/* Sort Select */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-slate-500 whitespace-nowrap">
-                Sắp xếp theo:
+                Sắp xếp:
               </span>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
                 className="text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                <option value="popular">Phổ biến nhất</option>
+                <option value="popular">Mặc định</option>
                 <option value="price_asc">Giá: Thấp đến Cao</option>
                 <option value="price_desc">Giá: Cao đến Thấp</option>
-                <option value="rating">Đánh giá cao nhất</option>
+                <option value="name_asc">Tên khách sạn (A–Z)</option>
               </select>
             </div>
           </div>
@@ -300,7 +386,7 @@ function SearchContent() {
               </p>
               <button
                 onClick={() => fetchHotels()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/20 transition-all hover:scale-105"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/20 transition-all"
               >
                 <RefreshCw className="w-4 h-4" />
                 Thử lại
@@ -312,29 +398,32 @@ function SearchContent() {
                 <SearchX className="w-8 h-8" />
               </div>
               <h3 className="text-lg font-bold text-slate-900">
-                Không tìm thấy khách sạn phù hợp với bộ lọc
+                Không tìm thấy khách sạn phù hợp
               </h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Hãy thử nới rộng khoảng giá hoặc bỏ chọn một số hạng sao để khám phá thêm nhiều lựa chọn nghỉ dưỡng hấp dẫn khác.
+                Hãy thử nới rộng khoảng giá, bỏ chọn tiện ích hoặc tìm kiếm tại tất cả thành phố.
               </p>
-              <button
-                onClick={() => {
-                  setSelectedStars([]);
-                  setSelectedPriceRange("all");
-                }}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow-md shadow-indigo-600/20 hover:bg-indigo-700 transition-all"
-              >
-                Xóa bộ lọc & Xem lại
-              </button>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow-md shadow-indigo-600/20 hover:bg-indigo-700 transition-all"
+                >
+                  Xóa bộ lọc & Xem lại
+                </button>
+              )}
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-5">
               {filteredHotels.map((hotel) => (
                 <HotelCard
                   key={hotel.id_khach_san}
                   hotel={hotel}
                   checkIn={checkIn}
                   checkOut={checkOut}
+                  adults={adults}
+                  childrenCount={children}
+                  onFavoriteChange={() => setFavoriteIds(getFavoriteHotelIds())}
                 />
               ))}
             </div>

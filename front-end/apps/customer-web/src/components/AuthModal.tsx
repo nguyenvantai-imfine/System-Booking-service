@@ -92,7 +92,12 @@ export function AuthModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
+      onClick={() => {
+        if (!isLoading) closeAuthModal();
+      }}
+    >
       <div
         className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden transform transition-all"
         onClick={(e) => e.stopPropagation()}
@@ -244,7 +249,7 @@ export function AuthModal() {
                     required
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="customer@hotel.com hoặc customer"
+                    placeholder="customer@gmail.com hoặc customer1"
                     className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
                   />
                 </div>
@@ -270,7 +275,7 @@ export function AuthModal() {
               </div>
 
               <div className="flex items-center justify-between text-xs pt-1">
-                <span className="text-slate-500">Gợi ý test: customer / 123456</span>
+                <span className="text-slate-500">Tài khoản demo: <strong className="text-slate-700">customer1 / 123456</strong></span>
                 <button
                   type="button"
                   onClick={() => {

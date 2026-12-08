@@ -4,15 +4,14 @@ import React, { useEffect, useCallback, useState, use } from "react";
 import Link from "next/link";
 import { apiClient } from "@/lib/api";
 import { QRCode } from "@/components/QRCode";
-import { formatVND, formatDate } from "@/lib/utils";
+import { formatVND, formatDate, calculateNights } from "@/lib/utils";
+import type { KhachSanDetail } from "@repo/types";
 import {
   CheckCircle2,
   Printer,
   Calendar,
   MapPin,
-  Mail,
   Phone,
-  User,
   Ticket,
   ShieldCheck,
   ArrowRight,
@@ -30,6 +29,7 @@ export default function BookingSuccessPage({
 }) {
   const { code } = use(params);
   const [booking, setBooking] = useState<any>(null);
+  const [hotelDetail, setHotelDetail] = useState<KhachSanDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -40,9 +40,21 @@ export default function BookingSuccessPage({
     try {
       const data = await apiClient.getBookingDetail(code);
       setBooking(data);
+
+      if (data?.id_khach_san) {
+        try {
+          const hotel = await apiClient.getHotelById(data.id_khach_san);
+          setHotelDetail(hotel);
+        } catch {
+          setHotelDetail(null);
+        }
+      }
     } catch (err: any) {
       console.error("Could not fetch real booking detail:", err);
-      setErrorMessage("Không thể kết nối đến máy chủ để tải thông tin đơn đặt phòng. Vui lòng thử lại sau.");
+      setErrorMessage(
+        err?.message ||
+          "Không thể kết nối đến máy chủ để tải thông tin đơn đặt phòng. Vui lòng thử lại sau.",
+      );
       setBooking(null);
     } finally {
       setIsLoading(false);
@@ -74,23 +86,21 @@ export default function BookingSuccessPage({
         <div className="w-16 h-16 rounded-full bg-rose-50 flex items-center justify-center mx-auto text-rose-500">
           <AlertCircle className="w-8 h-8" />
         </div>
-        <h2 className="text-xl font-bold text-slate-900">Không thể kết nối đến máy chủ</h2>
-        <p className="text-sm text-slate-500">
-          {errorMessage || "Không thể kết nối đến máy chủ để tải thông tin đơn đặt phòng."}
-        </p>
+        <h2 className="text-xl font-bold text-slate-900">Không thể tải đơn đặt phòng</h2>
+        <p className="text-sm text-slate-500">{errorMessage}</p>
         <div className="flex items-center justify-center gap-3 pt-2">
           <button
             onClick={() => fetchBooking()}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all hover:scale-105"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all"
           >
             <RefreshCw className="w-4 h-4" />
             Thử lại
           </button>
           <Link
-            href="/"
+            href="/my-bookings"
             className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
           >
-            Về trang chủ
+            Đơn đặt phòng của tôi
           </Link>
         </div>
       </div>
@@ -99,11 +109,23 @@ export default function BookingSuccessPage({
 
   const guest = booking?.khach_o || booking?.thong_tin_khach || {};
   const room = booking?.chi_tiet?.[0] || {};
-  const hotel = booking?.khach_san || {};
+  const hotelName =
+    hotelDetail?.ten_khach_san ||
+    booking?.khach_san?.ten_khach_san ||
+    `Khách sạn #${booking.id_khach_san}`;
+  const hotelAddress =
+    [
+      hotelDetail?.dia_chi || booking?.khach_san?.dia_chi,
+      hotelDetail?.quan_huyen,
+      hotelDetail?.thanh_pho,
+    ]
+      .filter(Boolean)
+      .join(", ") || "Việt Nam";
+  const nights = calculateNights(booking?.ngay_nhan_phong, booking?.ngay_tra_phong);
+
   const isBookingConfirmed = booking?.trang_thai === "CONFIRMED";
-  const bookingStatus = typeof booking?.trang_thai === "string"
-    ? booking.trang_thai
-    : "UNKNOWN";
+  const bookingStatus =
+    typeof booking?.trang_thai === "string" ? booking.trang_thai : "UNKNOWN";
   const bookingStatusLabel =
     bookingStatus === "CONFIRMED"
       ? "ĐÃ XÁC NHẬN"
@@ -111,24 +133,44 @@ export default function BookingSuccessPage({
         ? "CHỜ THANH TOÁN"
         : bookingStatus === "CANCELLED"
           ? "ĐÃ HỦY"
-          : bookingStatus;
+          : bookingStatus === "COMPLETED"
+            ? "HOÀN THÀNH"
+            : bookingStatus;
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
-      {/* Success Celebration Header */}
+      {/* Status Header */}
       <div className="text-center space-y-3">
-        <div className={`w-16 h-16 rounded-3xl ${isBookingConfirmed ? "bg-emerald-100 text-emerald-600 shadow-emerald-500/20" : "bg-amber-100 text-amber-700 shadow-amber-500/20"} flex items-center justify-center mx-auto shadow-lg`}>
+        <div
+          className={`w-16 h-16 rounded-3xl ${
+            isBookingConfirmed
+              ? "bg-emerald-100 text-emerald-600 shadow-emerald-500/20"
+              : bookingStatus === "CANCELLED"
+                ? "bg-rose-100 text-rose-600 shadow-rose-500/20"
+                : "bg-amber-100 text-amber-700 shadow-amber-500/20"
+          } flex items-center justify-center mx-auto shadow-lg`}
+        >
           {isBookingConfirmed ? (
             <CheckCircle2 className="w-9 h-9" />
           ) : (
             <AlertCircle className="w-9 h-9" />
           )}
         </div>
-        <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ${isBookingConfirmed ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"} text-xs font-bold uppercase tracking-wider`}>
+        <div
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ${
+            isBookingConfirmed
+              ? "bg-emerald-50 text-emerald-700"
+              : bookingStatus === "CANCELLED"
+                ? "bg-rose-50 text-rose-700"
+                : "bg-amber-50 text-amber-800"
+          } text-xs font-bold uppercase tracking-wider`}
+        >
           <Sparkles className="w-3.5 h-3.5" />
           {isBookingConfirmed
             ? "Đặt phòng thành công & Đã xác nhận"
-            : "Đơn đặt phòng chưa được xác nhận"}
+            : bookingStatus === "PENDING_PAYMENT"
+              ? "Đang giữ chỗ · Chờ xác nhận thanh toán"
+              : `Trạng thái: ${bookingStatusLabel}`}
         </div>
         <h1 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
           {isBookingConfirmed
@@ -136,11 +178,16 @@ export default function BookingSuccessPage({
             : "Thông Tin Đơn Đặt Phòng"}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto">
-          {isBookingConfirmed
-            ? <>Vé điện tử và mã QR check-in đã được hệ thống gửi tự động tới email{" "}
-                <strong className="text-slate-800">{guest.email || "của bạn"}</strong>.</>
-            : <>Đơn đặt phòng hiện có trạng thái <strong>{bookingStatusLabel}</strong>.
-                Chỉ sử dụng vé check-in sau khi đơn được xác nhận.</>}
+          {isBookingConfirmed ? (
+            <>
+              Vé điện tử và mã QR check-in đã được gửi tự động tới email{" "}
+              <strong className="text-slate-800">{guest.email || "của bạn"}</strong>.
+            </>
+          ) : (
+            <>
+              Đơn đặt phòng hiện có trạng thái <strong>{bookingStatusLabel}</strong>. Mã QR check-in sẽ kích hoạt ngay sau khi thanh toán thành công.
+            </>
+          )}
         </p>
       </div>
 
@@ -148,16 +195,24 @@ export default function BookingSuccessPage({
       <div className="bg-white rounded-3xl border-2 border-indigo-100 shadow-2xl overflow-hidden print:border-none print:shadow-none">
         {/* Ticket Header */}
         <div className="bg-gradient-to-r from-indigo-900 via-indigo-950 to-slate-900 text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <span className="text-[10px] uppercase font-bold tracking-widest text-indigo-300">
-              {isBookingConfirmed ? "Vé Đặt Phòng Điện Tử (E-Ticket)" : "Thông Tin Đơn Đặt Phòng"}
+              {isBookingConfirmed
+                ? "Vé Đặt Phòng Điện Tử (E-Ticket)"
+                : "Phiếu Giữ Chỗ Đặt Phòng"}
             </span>
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight">
-              {hotel.ten_khach_san || "Khách sạn"}
-            </h2>
-            <div className="flex items-center gap-1.5 text-xs text-slate-300">
-              <MapPin className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-              <span>{hotel.dia_chi || "Chưa có thông tin địa chỉ"}</span>
+            <h2 className="text-xl sm:text-2xl font-black tracking-tight">{hotelName}</h2>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
+              <span className="flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                {hotelAddress}
+              </span>
+              {hotelDetail?.sdt_khach_san && (
+                <span className="flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  {hotelDetail.sdt_khach_san}
+                </span>
+              )}
             </div>
           </div>
 
@@ -185,18 +240,18 @@ export default function BookingSuccessPage({
                 <p className="text-base font-extrabold text-slate-900 mt-1">
                   {formatDate(booking?.ngay_nhan_phong)}
                 </p>
-                <p className="text-xs text-slate-500 font-medium">Từ 14:00 chiều</p>
+                <p className="text-xs text-slate-500 font-medium">Từ 14:00</p>
               </div>
 
               <div>
                 <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-                  Ngày trả phòng
+                  Ngày trả phòng ({nights} đêm)
                 </span>
                 <p className="text-base font-extrabold text-slate-900 mt-1">
                   {formatDate(booking?.ngay_tra_phong)}
                 </p>
-                <p className="text-xs text-slate-500 font-medium">Trước 12:00 trưa</p>
+                <p className="text-xs text-slate-500 font-medium">Trước 12:00</p>
               </div>
             </div>
 
@@ -217,27 +272,55 @@ export default function BookingSuccessPage({
                 <p className="text-sm font-bold text-slate-900">
                   {guest.ho_ten || "Chưa có thông tin"}
                 </p>
-                <p className="text-slate-500">{guest.sdt || "Chưa có thông tin"}</p>
+                <p className="text-slate-500">
+                  {guest.sdt || "—"} {guest.email ? `· ${guest.email}` : ""}
+                </p>
               </div>
             </div>
 
-            {/* Total Amount & Status */}
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-              <div>
-                <span className="text-xs text-slate-400 font-medium">Tổng tiền thanh toán</span>
-                <p className="text-2xl font-black text-indigo-700">
-                  {booking?.tong_tien != null
-                    ? formatVND(Number(booking.tong_tien))
-                    : "Chưa có thông tin"}
-                </p>
-              </div>
-
-              <div className="text-right">
-                <span className="text-xs text-slate-400 font-medium">Trạng thái</span>
-                <div>
-                  <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full ${isBookingConfirmed ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"} text-xs font-extrabold mt-0.5`}>
-                    {bookingStatusLabel}
+            {/* Price Breakdown & Status */}
+            <div className="pt-4 border-t border-slate-100 space-y-2">
+              {booking?.tien_phong != null && (
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span>Tiền phòng ({nights} đêm)</span>
+                  <span className="font-semibold text-slate-800">
+                    {formatVND(Number(booking.tien_phong))}
                   </span>
+                </div>
+              )}
+              {booking?.thue_phi != null && (
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span>Thuế VAT (10%)</span>
+                  <span className="font-semibold text-slate-800">
+                    {formatVND(Number(booking.thue_phi))}
+                  </span>
+                </div>
+              )}
+              <div className="pt-2 flex items-center justify-between">
+                <div>
+                  <span className="text-xs text-slate-400 font-medium">Tổng tiền thanh toán</span>
+                  <p className="text-2xl font-black text-indigo-700">
+                    {booking?.tong_tien != null
+                      ? formatVND(Number(booking.tong_tien))
+                      : "Chưa có thông tin"}
+                  </p>
+                </div>
+
+                <div className="text-right">
+                  <span className="text-xs text-slate-400 font-medium">Trạng thái</span>
+                  <div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full ${
+                        isBookingConfirmed
+                          ? "bg-emerald-100 text-emerald-800"
+                          : bookingStatus === "CANCELLED"
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-amber-100 text-amber-800"
+                      } text-xs font-extrabold mt-0.5`}
+                    >
+                      {bookingStatusLabel}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -252,13 +335,25 @@ export default function BookingSuccessPage({
                 </span>
                 <QRCode value={booking?.ma_booking || code} size={150} />
                 <p className="text-[11px] text-slate-500 max-w-[180px] leading-relaxed">
-                  Xuất trình mã QR này tại quầy lễ tân để nhận phòng nhanh chóng không cần giấy tờ.
+                  Xuất trình mã QR này tại quầy lễ tân để nhận phòng nhanh chóng.
                 </p>
               </>
             ) : (
-              <p className="text-sm font-semibold text-amber-800">
-                Mã check-in chỉ được cấp sau khi đơn đặt phòng được xác nhận.
-              </p>
+              <div className="space-y-3">
+                <p className="text-sm font-semibold text-amber-800">
+                  Mã check-in chỉ được cấp sau khi đơn đặt phòng được xác nhận.
+                </p>
+                {bookingStatus === "PENDING_PAYMENT" && (
+                  <button
+                    type="button"
+                    onClick={() => fetchBooking()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Kiểm tra lại trạng thái
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -267,7 +362,9 @@ export default function BookingSuccessPage({
         <div className="bg-slate-50 px-6 sm:px-8 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 gap-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span>Thời gian check-in quy định từ 14:00. Hỗ trợ nhận phòng sớm theo tình trạng phòng thực tế.</span>
+            <span>
+              Thời gian check-in từ 14:00 · Check-out trước 12:00.
+            </span>
           </div>
           <div className="flex items-center gap-1 font-semibold text-slate-700 shrink-0">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
@@ -287,8 +384,16 @@ export default function BookingSuccessPage({
         </button>
 
         <Link
+          href="/my-bookings"
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition-colors"
+        >
+          <Ticket className="w-4 h-4" />
+          Đơn đặt phòng của tôi
+        </Link>
+
+        <Link
           href="/search"
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/20 transition-all hover:scale-105"
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/20 transition-all"
         >
           <span>Khám phá thêm khách sạn</span>
           <ArrowRight className="w-4 h-4" />

@@ -27,7 +27,7 @@ import {
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user } = useAuth();
+  const { user, isAuthenticated, openAuthModal } = useAuth();
 
   const hotelId = Number(searchParams.get("hotel_id"));
   const hotelName = searchParams.get("hotel_name") || "Khách sạn đã chọn";
@@ -100,6 +100,12 @@ function CheckoutContent() {
 
     if (!hasValidSelection) {
       setErrorMessage("Thông tin phòng hoặc ngày lưu trú không hợp lệ. Vui lòng chọn lại phòng.");
+      return;
+    }
+
+    if (!isAuthenticated) {
+      setErrorMessage("Vui lòng đăng nhập tài khoản khách hàng trước khi xác nhận đặt phòng.");
+      openAuthModal("login");
       return;
     }
 
@@ -278,6 +284,22 @@ function CheckoutContent() {
           </div>
         </div>
       </div>
+
+      {!isAuthenticated && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900">
+          <div className="flex items-center gap-2.5 text-sm font-semibold">
+            <AlertCircle className="w-5 h-5 shrink-0 text-indigo-600" />
+            <span>Bạn cần đăng nhập để giữ phòng 15 phút và nhận vé điện tử QR.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openAuthModal("login")}
+            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition-colors"
+          >
+            Đăng nhập ngay
+          </button>
+        </div>
+      )}
 
       {errorMessage && (
         <div className="flex items-center gap-2.5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold">
@@ -586,6 +608,12 @@ function CheckoutContent() {
                 >
                   Mở lại màn hình nhập mã OTP
                 </button>
+                <Link
+                  href={`/booking/success/${currentBookingCode}`}
+                  className="block text-center text-xs font-bold text-amber-800 hover:underline pt-1"
+                >
+                  Xem trạng thái đơn {currentBookingCode} →
+                </Link>
               </div>
             )}
 
