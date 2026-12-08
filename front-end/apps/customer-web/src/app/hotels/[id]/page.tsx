@@ -37,6 +37,29 @@ function HotelDetailContent({ hotelId }: { hotelId: number }) {
   const [bookingWarning, setBookingWarning] = useState("");
   const [roomTypeError, setRoomTypeError] = useState("");
   const [availabilityError, setAvailabilityError] = useState("");
+  const [isEditingDates, setIsEditingDates] = useState(false);
+  const [draftCheckIn, setDraftCheckIn] = useState(checkIn);
+  const [draftCheckOut, setDraftCheckOut] = useState(checkOut);
+  const [dateError, setDateError] = useState("");
+
+  useEffect(() => {
+    setDraftCheckIn(checkIn);
+    setDraftCheckOut(checkOut);
+  }, [checkIn, checkOut]);
+
+  const handleApplyDates = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draftCheckIn || !draftCheckOut || draftCheckIn >= draftCheckOut) {
+      setDateError("Ngày trả phòng phải sau ngày nhận phòng.");
+      return;
+    }
+    setDateError("");
+    setIsEditingDates(false);
+    const next = new URLSearchParams(searchParams.toString());
+    next.set("check_in", draftCheckIn);
+    next.set("check_out", draftCheckOut);
+    router.replace(`/hotels/${hotelId}?${next.toString()}`, { scroll: false });
+  };
 
   const fetchHotelDetail = useCallback(async () => {
     setIsLoading(true);
@@ -273,19 +296,74 @@ function HotelDetailContent({ hotelId }: { hotelId: number }) {
       </div>
 
       {/* Booking Date Bar Info */}
-      <div className="bg-gradient-to-r from-indigo-50 via-sky-50 to-indigo-50 border border-indigo-100 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Calendar className="w-5 h-5 text-indigo-600" />
-          <span className="text-xs sm:text-sm font-semibold text-slate-800">
-            Ngày lưu trú: <strong className="text-indigo-900">{checkIn}</strong> ➔ <strong className="text-indigo-900">{checkOut}</strong> ({nights} đêm)
-          </span>
+      <div className="bg-gradient-to-r from-indigo-50 via-sky-50 to-indigo-50 border border-indigo-100 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Calendar className="w-5 h-5 text-indigo-600" />
+            <span className="text-xs sm:text-sm font-semibold text-slate-800">
+              Ngày lưu trú: <strong className="text-indigo-900">{checkIn}</strong> ➔ <strong className="text-indigo-900">{checkOut}</strong> ({nights} đêm)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDateError("");
+              setDraftCheckIn(checkIn);
+              setDraftCheckOut(checkOut);
+              setIsEditingDates((prev) => !prev);
+            }}
+            className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer"
+          >
+            {isEditingDates ? "Đóng" : "Thay đổi ngày đặt phòng"}
+          </button>
         </div>
-        <Link
-          href={`/search?city=${encodeURIComponent(hotel?.thanh_pho || "")}&check_in=${checkIn}&check_out=${checkOut}`}
-          className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
-        >
-          Thay đổi ngày đặt phòng
-        </Link>
+
+        {isEditingDates && (
+          <form onSubmit={handleApplyDates} className="pt-3 border-t border-indigo-100 flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+            <div className="flex-1">
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Ngày nhận phòng</label>
+              <input
+                type="date"
+                value={draftCheckIn}
+                min={getTodayDateString(0)}
+                onChange={(e) => {
+                  const nextIn = e.target.value;
+                  setDraftCheckIn(nextIn);
+                  setDateError("");
+                  if (nextIn && (!draftCheckOut || nextIn >= draftCheckOut)) {
+                    const d = new Date(`${nextIn}T00:00:00Z`);
+                    d.setUTCDate(d.getUTCDate() + 1);
+                    setDraftCheckOut(d.toISOString().slice(0, 10));
+                  }
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-white border border-indigo-200 text-xs font-semibold text-slate-800"
+              />
+            </div>
+            <div className="flex-1">
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Ngày trả phòng</label>
+              <input
+                type="date"
+                value={draftCheckOut}
+                min={draftCheckIn || getTodayDateString(1)}
+                onChange={(e) => {
+                  setDraftCheckOut(e.target.value);
+                  setDateError("");
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-white border border-indigo-200 text-xs font-semibold text-slate-800"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+            >
+              Cập nhật ngày
+            </button>
+          </form>
+        )}
+
+        {dateError && (
+          <p className="text-xs font-semibold text-rose-600">{dateError}</p>
+        )}
       </div>
 
       {/* Main Details & Room Types Selection */}
