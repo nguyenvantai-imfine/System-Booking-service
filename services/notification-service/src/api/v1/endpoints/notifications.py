@@ -83,6 +83,38 @@ def get_notifications(
         total_pages=total_pages,
     )
 
+@router.get("/all", response_model=PaginatedNotifications)
+def get_all_notifications_admin(
+    status: Optional[str] = Query(None, description="SENT, FAILED, PENDING, ALL"),
+    notification_type: Optional[str] = Query(None, description="BOOKING_CONFIRMED, PAYMENT_SUCCESS, BOOKING_CANCELLED, OTP, SYSTEM"),
+    recipient: Optional[str] = Query(None, description="Tìm theo email người nhận"),
+    booking_code: Optional[str] = Query(None, description="Tìm theo mã booking"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(15, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _: int = Depends(require_admin),
+):
+    """Chỉ Admin: xem lịch sử toàn bộ thông báo đã gửi trong hệ thống"""
+    items, total = NotificationService.get_notifications(
+        db=db,
+        user_id=None,
+        status=status,
+        notification_type=notification_type,
+        recipient=recipient,
+        booking_code=booking_code,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = math.ceil(total / page_size) if total > 0 else 1
+    return PaginatedNotifications(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
 @router.get("/{id_thong_bao}", response_model=ThongBaoResponse)
 def get_notification_detail(
     id_thong_bao: int,

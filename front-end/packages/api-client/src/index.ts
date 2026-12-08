@@ -711,6 +711,30 @@ export class ApiClient {
     );
   }
 
+  public async getAllNotifications(params?: {
+    status?: string;
+    notification_type?: string;
+    recipient?: string;
+    booking_code?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedNotifications> {
+    const query = new URLSearchParams();
+    if (params?.status && params.status !== "all") query.set("status", params.status);
+    if (params?.notification_type && params.notification_type !== "all") query.set("notification_type", params.notification_type);
+    if (params?.recipient) query.set("recipient", params.recipient.trim());
+    if (params?.booking_code) query.set("booking_code", params.booking_code.trim());
+    if (params?.page) query.set("page", params.page.toString());
+    if (params?.page_size) query.set("page_size", params.page_size.toString());
+
+    const qs = query.toString();
+    return this.request<PaginatedNotifications>(
+      `/notifications/all${qs ? `?${qs}` : ""}`,
+      { method: "GET" },
+      this.notificationServiceUrl
+    );
+  }
+
   public async getNotificationStats(): Promise<NotificationStats> {
     return this.request<NotificationStats>(
       "/notifications/stats",

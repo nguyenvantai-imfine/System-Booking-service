@@ -63,7 +63,8 @@ class NotificationService:
             loai = "OTP"
             subject, html_content, text_content = render_otp_email(du_lieu)
         else:
-            subject = f"Thông báo từ hệ thống đặt phòng: {loai}"
+            custom_title = str(du_lieu.get("title", "")).strip()
+            subject = custom_title or f"Thông báo từ hệ thống đặt phòng: {loai}"
             message = str(du_lieu.get("message", "Thông báo từ hệ thống"))
             html_content = f"<p>{escape_html(message)}</p>"
             text_content = message
@@ -256,7 +257,7 @@ class NotificationService:
     @handle_database_errors("Không thể truy vấn thông báo")
     def get_notifications(
         db: Session,
-        user_id: int,
+        user_id: Optional[int],
         status: Optional[str] = None,
         notification_type: Optional[str] = None,
         recipient: Optional[str] = None,
@@ -264,9 +265,9 @@ class NotificationService:
         page: int = 1,
         page_size: int = 15,
     ) -> tuple[list[ThongBaoModel], int]:
-        query = db.query(ThongBaoModel).filter(
-            ThongBaoModel.id_tai_khoan == user_id
-        )
+        query = db.query(ThongBaoModel)
+        if user_id is not None:
+            query = query.filter(ThongBaoModel.id_tai_khoan == user_id)
         if status and status.upper() != "ALL":
             query = query.filter(ThongBaoModel.trang_thai == status.upper())
         if notification_type and notification_type.upper() != "ALL":
