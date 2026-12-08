@@ -23,7 +23,7 @@ import {
   SlidersHorizontal,
   Layers,
 } from "lucide-react";
-import { apiClient, getApiErrorMessage } from "@/lib/api";
+import { apiClient, getApiErrorMessage, isPartnerRole } from "@/lib/api";
 import type {
   PhongItem,
   TrangThaiPhong,
@@ -66,6 +66,8 @@ export default function RoomsPage() {
 
   // Dữ liệu tham chiếu khách sạn & loại phòng
   const [hotels, setHotels] = useState<KhachSanBrief[]>([]);
+  const [hotelsLoaded, setHotelsLoaded] = useState(false);
+  const [partnerMode, setPartnerMode] = useState(false);
   const [roomTypes, setRoomTypes] = useState<LoaiPhongDetail[]>([]);
   const [roomTypesRefreshKey, setRoomTypesRefreshKey] = useState(0);
 
@@ -135,16 +137,22 @@ export default function RoomsPage() {
     }
   }, [toastMessage]);
 
-  // Tải danh sách khách sạn
+  // Tải danh sách khách sạn (Partner chỉ tải khách sạn của chính mình)
   useEffect(() => {
     const loadHotels = async () => {
+      const partner = isPartnerRole();
+      setPartnerMode(partner);
       try {
-        const firstPage = await apiClient.getHotels({ page: 1, page_size: 100 });
+        const firstPage = partner
+          ? await apiClient.getMyHotels({ page: 1, page_size: 100 })
+          : await apiClient.getHotels({ page: 1, page_size: 100 });
         const remainingPages = await Promise.all(
           Array.from(
             { length: Math.max(0, firstPage.total_pages - 1) },
             (_, index) =>
-              apiClient.getHotels({ page: index + 2, page_size: 100 }),
+              partner
+                ? apiClient.getMyHotels({ page: index + 2, page_size: 100 })
+                : apiClient.getHotels({ page: index + 2, page_size: 100 }),
           ),
         );
         const allHotels = [
@@ -167,6 +175,8 @@ export default function RoomsPage() {
         }
       } catch (err) {
         console.error("Lỗi khi tải danh sách khách sạn:", err);
+      } finally {
+        setHotelsLoaded(true);
       }
     };
     loadHotels();
@@ -229,21 +239,53 @@ export default function RoomsPage() {
 
   // Hàm tải dữ liệu danh sách phòng từ Room Service
   const fetchRooms = useCallback(async () => {
+    const isPartner = partnerMode || isPartnerRole();
+    if (isPartner && !hotelsLoaded) return;
     setIsLoading(true);
     try {
-      const res = await apiClient.getRooms({
-        hotel_id: hotelFilter !== "all" ? Number(hotelFilter) : undefined,
-        room_type_id: roomTypeFilter !== "all" ? Number(roomTypeFilter) : undefined,
-        status: statusFilter !== "all" ? (statusFilter as TrangThaiPhong) : undefined,
-        keyword: debouncedKeyword || undefined,
-        page,
-        page_size: pageSize,
-      });
+      if (isPartner && hotelFilter === "all") {
+        if (hotels.length === 0) {
+          setRooms([]);
+          setTotal(0);
+          setTotalPages(1);
+          setRoomsLoadError(null);
+          return;
+        }
+        const results = await Promise.all(
+          hotels.map((h) =>
+            apiClient.getRooms({
+              hotel_id: h.id_khach_san,
+              room_type_id: roomTypeFilter !== "all" ? Number(roomTypeFilter) : undefined,
+              status: statusFilter !== "all" ? (statusFilter as TrangThaiPhong) : undefined,
+              keyword: debouncedKeyword || undefined,
+              page: 1,
+              page_size: 100,
+            }),
+          ),
+        );
+        const merged = results.flatMap((r) => (Array.isArray(r.items) ? r.items : []));
+        const calcTotalPages = Math.max(1, Math.ceil(merged.length / pageSize));
+        const safePage = Math.min(page, calcTotalPages);
+        const start = (safePage - 1) * pageSize;
+        setRooms(merged.slice(start, start + pageSize));
+        setTotal(merged.length);
+        setTotalPages(calcTotalPages);
+        setRoomsLoadError(null);
+      } else {
+        const res = await apiClient.getRooms({
+          hotel_id: hotelFilter !== "all" ? Number(hotelFilter) : undefined,
+          room_type_id: roomTypeFilter !== "all" ? Number(roomTypeFilter) : undefined,
+          status: statusFilter !== "all" ? (statusFilter as TrangThaiPhong) : undefined,
+          keyword: debouncedKeyword || undefined,
+          page,
+          page_size: pageSize,
+        });
 
-      setRooms(res.items);
-      setTotal(res.total);
-      setTotalPages(res.total_pages || 1);
-      setRoomsLoadError(null);
+        setRooms(res.items);
+        setTotal(res.total);
+        setTotalPages(res.total_pages || 1);
+        setRoomsLoadError(null);
+      }
     } catch (err: any) {
       const message =
         getApiErrorMessage(err, "Không thể tải danh sách phòng từ Room Service.");
@@ -255,7 +297,7 @@ export default function RoomsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [page, hotelFilter, roomTypeFilter, statusFilter, debouncedKeyword]);
+  }, [page, hotelFilter, roomTypeFilter, statusFilter, debouncedKeyword, partnerMode, hotelsLoaded, hotels]);
 
   useEffect(() => {
     fetchRooms();

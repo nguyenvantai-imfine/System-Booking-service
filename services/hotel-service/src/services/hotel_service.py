@@ -12,13 +12,58 @@ Bao gồm:
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional
+import json
+import logging
+import urllib.request
+from typing import Any, List, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
+from src.core.config import settings
 from src.core.database import run_in_threadpool
+
+logger = logging.getLogger(__name__)
+
+
+def _send_internal_notification(
+    *,
+    account_id: int,
+    recipient_email: str,
+    message: str,
+) -> None:
+    """Best-effort internal REST notification; never blocks hotel CRUD if notification-service is down."""
+    base_url = settings.NOTIFICATION_SERVICE_URL.strip().rstrip("/")
+    secret = settings.INTERNAL_SERVICE_SECRET.strip()
+    if not base_url or not secret or account_id <= 0:
+        return
+
+    email = recipient_email.strip() if recipient_email and "@" in recipient_email else settings.ADMIN_NOTIFICATION_EMAIL
+    payload = json.dumps(
+        {
+            "loai_thong_bao": "SYSTEM",
+            "kenh_gui": "IN_APP",
+            "nguoi_nhan": email,
+            "id_tai_khoan": int(account_id),
+            "du_lieu": {"message": message},
+        }
+    ).encode("utf-8")
+
+    req = urllib.request.Request(
+        f"{base_url}/notifications/internal-send",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "X-Internal-Secret": secret,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2.5):
+            pass
+    except Exception as exc:
+        logger.warning("Failed to dispatch hotel notification: %s", exc)
 from src.models import (
     ChiTietTienNghiModel,
     DanhMucTienIchModel,
@@ -111,12 +156,18 @@ class HotelService:
         Hỗ trợ tạo kèm hình ảnh, thông tin, quy tắc và danh mục tiện ích trong 1 request.
         """
         try:
+            role = str(getattr(partner_id, "role", "PARTNER")).upper()
+            initial_status = (
+                hotel_in.trang_thai
+                if role == "ADMIN"
+                else TrangThaiKhachSan.CHO_DUYET
+            )
             db_hotel = KhachSanModel(
                 id_tai_khoan=partner_id,          # Gán từ token, không nhận từ body
                 ten_khach_san=hotel_in.ten_khach_san,
                 email_khach_san=hotel_in.email_khach_san,
                 sdt_khach_san=hotel_in.sdt_khach_san,
-                trang_thai=hotel_in.trang_thai,
+                trang_thai=initial_status,
                 dia_chi=hotel_in.dia_chi,
                 phuong_xa=hotel_in.phuong_xa,
                 quan_huyen=hotel_in.quan_huyen,
@@ -178,6 +229,29 @@ class HotelService:
             db.add(db_hotel)
             await run_in_threadpool(db.commit)
             await run_in_threadpool(db.refresh, db_hotel)
+
+            # Gửi thông báo nội bộ khi Partner đăng ký khách sạn mới chờ Admin duyệt
+            if role != "ADMIN":
+                city_label = db_hotel.thanh_pho or db_hotel.tinh or "Việt Nam"
+                await run_in_threadpool(
+                    _send_internal_notification,
+                    account_id=settings.ADMIN_ACCOUNT_ID,
+                    recipient_email=settings.ADMIN_NOTIFICATION_EMAIL,
+                    message=(
+                        f"Đối tác #{int(partner_id)} vừa đăng ký khách sạn mới "
+                        f"\"{db_hotel.ten_khach_san}\" ({city_label}) đang chờ phê duyệt."
+                    ),
+                )
+                await run_in_threadpool(
+                    _send_internal_notification,
+                    account_id=int(partner_id),
+                    recipient_email=db_hotel.email_khach_san or "partner@hotel.com",
+                    message=(
+                        f"Khách sạn \"{db_hotel.ten_khach_san}\" đã được gửi thành công "
+                        "và đang chờ Quản trị viên phê duyệt."
+                    ),
+                )
+
             return db_hotel
 
         except SQLAlchemyError as exc:
@@ -237,6 +311,13 @@ class HotelService:
             update_data = hotel_in.model_dump(exclude_unset=True)
             # Không cho phép thay đổi id_tai_khoan qua update
             update_data.pop("id_tai_khoan", None)
+            role = str(getattr(partner_id, "role", "PARTNER")).upper()
+            if role != "ADMIN" and "trang_thai" in update_data:
+                if hotel.trang_thai == TrangThaiKhachSan.CHO_DUYET or update_data["trang_thai"] == TrangThaiKhachSan.CHO_DUYET:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Khách sạn đang chờ Quản trị viên (Admin) phê duyệt, đối tác không thể tự đổi trạng thái.",
+                    )
 
             for key, value in update_data.items():
                 setattr(hotel, key, value)
@@ -271,11 +352,43 @@ class HotelService:
                 detail="Không thể đặt trạng thái DA_XOA. Hãy dùng endpoint DELETE /{id}.",
             )
 
+        role = str(getattr(partner_id, "role", "PARTNER")).upper()
+        if role != "ADMIN" and hotel.trang_thai == TrangThaiKhachSan.CHO_DUYET:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Khách sạn đang chờ Quản trị viên (Admin) phê duyệt. Đối tác không thể tự kích hoạt hoặc đổi trạng thái.",
+            )
+
         try:
+            old_status = hotel.trang_thai
             hotel.trang_thai = trang_thai
             hotel.ngay_cap_nhat = datetime.utcnow()
             await run_in_threadpool(db.commit)
             await run_in_threadpool(db.refresh, hotel)
+
+            # Thông báo cho Partner khi Admin phê duyệt hoặc thay đổi trạng thái khách sạn
+            if role == "ADMIN" and old_status != trang_thai and hotel.id_tai_khoan:
+                if trang_thai == TrangThaiKhachSan.HOAT_DONG:
+                    msg = (
+                        f"Khách sạn \"{hotel.ten_khach_san}\" của bạn đã được Quản trị viên phê duyệt "
+                        "và đang hiển thị mở đặt phòng trên LuxeStay."
+                    )
+                elif trang_thai == TrangThaiKhachSan.TAM_DUNG:
+                    msg = (
+                        f"Khách sạn \"{hotel.ten_khach_san}\" của bạn đã được Quản trị viên "
+                        "chuyển sang trạng thái Tạm dừng."
+                    )
+                else:
+                    msg = (
+                        f"Trạng thái khách sạn \"{hotel.ten_khach_san}\" đã được cập nhật sang {trang_thai.value}."
+                    )
+                await run_in_threadpool(
+                    _send_internal_notification,
+                    account_id=int(hotel.id_tai_khoan),
+                    recipient_email=hotel.email_khach_san or "partner@hotel.com",
+                    message=msg,
+                )
+
             return hotel
 
         except SQLAlchemyError as exc:

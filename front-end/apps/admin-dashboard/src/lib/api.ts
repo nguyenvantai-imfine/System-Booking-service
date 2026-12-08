@@ -1,7 +1,22 @@
 import { ApiError, createApiClient } from "@repo/api-client";
+import type { TaiKhoanResponse } from "@repo/types";
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
+}
+
+export function getStoredAuthUser(): TaiKhoanResponse | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem("auth_user");
+    return raw ? (JSON.parse(raw) as TaiKhoanResponse) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isPartnerRole(): boolean {
+  return getStoredAuthUser()?.vai_tro === "PARTNER";
 }
 
 export const GATEWAY_API_BASE_URL =

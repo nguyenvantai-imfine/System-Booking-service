@@ -123,3 +123,17 @@ test("does not send an unsupported cancellation reason query", async () => {
   assert.equal(url.pathname, "/api/v1/bookings/42/cancel");
   assert.equal(url.searchParams.has("reason"), false);
 });
+
+test("calls /hotels/my-hotels with pagination for partner hotel listing", async () => {
+  const request = createRequest(
+    () => "partner-jwt",
+    undefined,
+    (client) => client.getMyHotels({ page: 1, page_size: 50 }),
+  );
+  await request.request;
+  const url = new URL(request.getUrl());
+  assert.equal(url.pathname, "/api/v1/hotels/my-hotels");
+  assert.equal(url.searchParams.get("page"), "1");
+  assert.equal(url.searchParams.get("page_size"), "50");
+  assert.equal(request.getAuthorization(), "Bearer partner-jwt");
+});

@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
 
+    # Kết nối nội bộ tới Notification Service (tùy chọn — bỏ qua nếu chưa cấu hình)
+    NOTIFICATION_SERVICE_URL: str = ""
+    INTERNAL_SERVICE_SECRET: str = ""
+    ADMIN_ACCOUNT_ID: int = 1
+    ADMIN_NOTIFICATION_EMAIL: str = "admin@hotel.com"
+
     @property
     def DATABASE_URL(self) -> str:
         # Chuỗi kết nối SQLAlchemy cho SQL Server qua pyodbc

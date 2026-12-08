@@ -343,6 +343,19 @@ export class ApiClient {
     return this.get<HotelServicePaginatedResponse<KhachSanBrief>>(`/hotels${qs ? `?${qs}` : ""}`);
   }
 
+  public async getMyHotels(params?: {
+    page?: number;
+    page_size?: number;
+  }): Promise<HotelServicePaginatedResponse<KhachSanBrief>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", params.page.toString());
+    if (params?.page_size) query.set("page_size", params.page_size.toString());
+    const qs = query.toString();
+    return this.get<HotelServicePaginatedResponse<KhachSanBrief>>(
+      `/hotels/my-hotels${qs ? `?${qs}` : ""}`
+    );
+  }
+
   public async getHotelById(id: number | string): Promise<KhachSanDetail> {
     return this.get<KhachSanDetail>(`/hotels/${id}`);
   }

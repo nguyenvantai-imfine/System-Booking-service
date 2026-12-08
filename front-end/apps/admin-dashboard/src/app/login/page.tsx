@@ -24,10 +24,10 @@ export default function LoginPage() {
         mat_khau: password,
       });
 
-      // Kiểm tra quyền hạn: Chỉ Admin mới có quyền truy cập Admin Dashboard
-      if (res.user.vai_tro !== "ADMIN") {
+      // Kiểm tra quyền hạn: Cho phép Admin và Partner (Chủ khách sạn) truy cập Dashboard
+      if (res.user.vai_tro !== "ADMIN" && res.user.vai_tro !== "PARTNER") {
         setError(
-          "Tài khoản này không có quyền truy cập trang Quản trị (Admin Dashboard). Chỉ Quản trị viên mới được phép đăng nhập."
+          "Tài khoản này không có quyền truy cập trang Quản trị / Đối tác. Chỉ Quản trị viên (Admin) hoặc Đối tác khách sạn (Partner) mới được phép đăng nhập."
         );
         return;
       }
@@ -54,7 +54,7 @@ export default function LoginPage() {
 
   return <div className="admin-login-card">
     <div className="admin-login-brand"><Building2 size={28} strokeWidth={1.7} />LuxeStay</div>
-    <div className="text-center mb-8"><h1 className="font-bold text-slate-800">Chào mừng trở lại</h1><p className="text-sm text-slate-500 mt-2">Đăng nhập để quản lý hoạt động khách sạn.</p></div>
+    <div className="text-center mb-8"><h1 className="font-bold text-slate-800">Chào mừng trở lại</h1><p className="text-sm text-slate-500 mt-2">Đăng nhập bằng tài khoản Quản trị viên (Admin) hoặc Đối tác khách sạn (Partner).</p></div>
     {error && <div id="login-error" role="alert" className="admin-form-error">{error}</div>}
     <form onSubmit={handleSubmit} className="space-y-5">
       <div><label htmlFor="login-name" className="block text-sm font-medium text-slate-700 mb-2">Email hoặc tên đăng nhập</label>

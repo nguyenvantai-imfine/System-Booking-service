@@ -343,13 +343,19 @@ export default function NotificationsPage() {
                     <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-500">
                       #{notification.id_thong_bao}
                     </td>
-                    <td className="px-5 py-4">
-                      <div className="font-medium text-slate-800">
+                    <td className="px-5 py-4 max-w-md">
+                      <div className="font-semibold text-slate-900">
                         {notificationTypeLabels[notification.loai_thong_bao] ??
                           notification.loai_thong_bao}
                       </div>
-                      <div className="mt-1 text-xs text-slate-400">
-                        {notification.loai_thong_bao}
+                      {notification.noi_dung?.noi_dung_text && (
+                        <p className="mt-1 text-xs text-slate-600 leading-relaxed whitespace-normal">
+                          {notification.noi_dung.noi_dung_text}
+                        </p>
+                      )}
+                      <div className="mt-1 text-[11px] text-slate-400">
+                        {notification.loai_thong_bao} ·{" "}
+                        {new Date(notification.ngay_tao).toLocaleString("vi-VN")}
                       </div>
                     </td>
                     <td className="px-5 py-4">

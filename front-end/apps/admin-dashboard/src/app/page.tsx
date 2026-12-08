@@ -11,6 +11,9 @@ import {
   Info,
   Activity,
   ArrowRight,
+  Layers,
+  CheckCircle2,
+  Bell,
 } from "lucide-react";
 import { PageHeader } from "@/components/AdminUI";
 import {
@@ -21,7 +24,8 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import { apiClient, GATEWAY_API_BASE_URL } from "@/lib/api";
+import type { KhachSanBrief } from "@repo/types";
+import { apiClient, GATEWAY_API_BASE_URL, getStoredAuthUser, isPartnerRole } from "@/lib/api";
 
 const formatVND = (amount: number) => {
   return new Intl.NumberFormat("vi-VN", {
@@ -59,7 +63,24 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   },
 };
 
+const HOTEL_STATUS_BADGE: Record<string, { label: string; className: string }> = {
+  HOAT_DONG: {
+    label: "Hoạt động",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  CHO_DUYET: {
+    label: "Chờ duyệt",
+    className: "bg-amber-50 text-amber-700 border-amber-200",
+  },
+  TAM_DUNG: {
+    label: "Tạm dừng",
+    className: "bg-slate-100 text-slate-700 border-slate-200",
+  },
+};
+
 export default function AdminDashboardPage() {
+  const [partnerMode, setPartnerMode] = useState(false);
+  const [partnerName, setPartnerName] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>("");
   const [unavailableServices, setUnavailableServices] = useState<string[]>([]);
@@ -69,6 +90,21 @@ export default function AdminDashboardPage() {
   const [recentBookings, setRecentBookings] = useState<any[]>([]);
   const [hotelNameMap, setHotelNameMap] = useState<Record<number, string>>({});
 
+  // Partner-scoped state
+  const [partnerHotels, setPartnerHotels] = useState<KhachSanBrief[]>([]);
+  const [partnerStats, setPartnerStats] = useState({
+    totalHotels: 0,
+    activeHotels: 0,
+    totalRoomTypes: 0,
+    totalRooms: 0,
+    availableRooms: 0,
+    occupiedRooms: 0,
+    maintenanceRooms: 0,
+    inactiveRooms: 0,
+    unreadNotifications: 0,
+  });
+
+  // Admin-scoped state
   const [statsData, setStatsData] = useState({
     totalUsers: 0,
     totalCustomers: 0,
@@ -95,8 +131,93 @@ export default function AdminDashboardPage() {
     setUsersIncomplete(false);
     const failedServices: string[] = [];
 
+    const isPartner = isPartnerRole();
+    setPartnerMode(isPartner);
+    const storedUser = getStoredAuthUser();
+    setPartnerName(
+      storedUser?.profile?.ho_va_ten ||
+        storedUser?.nguoi_dung?.ho_va_ten ||
+        storedUser?.ten_dang_nhap ||
+        "Đối tác",
+    );
+
     try {
-      // Gateway /health check for all 6 microservices
+      if (isPartner) {
+        // Partner Overview: only call Partner-owned Hotel, Room & Notification APIs
+        let ownedHotels: KhachSanBrief[] = [];
+        try {
+          const res = await apiClient.getMyHotels({ page: 1, page_size: 100 });
+          ownedHotels = Array.isArray(res.items) ? res.items : [];
+        } catch (e) {
+          console.warn("Không thể tải khách sạn của đối tác:", e);
+          failedServices.push("Hotel");
+        }
+        setPartnerHotels(ownedHotels);
+
+        let totalRoomTypes = 0;
+        let totalRooms = 0;
+        let availableRooms = 0;
+        let occupiedRooms = 0;
+        let maintenanceRooms = 0;
+        let inactiveRooms = 0;
+
+        if (ownedHotels.length > 0) {
+          try {
+            const [typesList, roomsList] = await Promise.all([
+              Promise.all(
+                ownedHotels.map((h) => apiClient.getRoomTypesByHotel(h.id_khach_san)),
+              ),
+              Promise.all(
+                ownedHotels.map((h) =>
+                  apiClient.getRoomsByHotelId(h.id_khach_san, { page: 1, page_size: 100 }),
+                ),
+              ),
+            ]);
+            totalRoomTypes = typesList.reduce(
+              (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
+              0,
+            );
+            const allOwnedRooms = roomsList.flatMap((r) =>
+              Array.isArray(r.items) ? r.items : [],
+            );
+            totalRooms = allOwnedRooms.length;
+            availableRooms = allOwnedRooms.filter((r) => r.trang_thai === "AVAILABLE").length;
+            occupiedRooms = allOwnedRooms.filter((r) => r.trang_thai === "OCCUPIED").length;
+            maintenanceRooms = allOwnedRooms.filter(
+              (r) => r.trang_thai === "MAINTENANCE",
+            ).length;
+            inactiveRooms = allOwnedRooms.filter((r) => r.trang_thai === "INACTIVE").length;
+          } catch (e) {
+            console.warn("Không thể tải phòng của đối tác:", e);
+            failedServices.push("Room");
+          }
+        }
+
+        let unreadNotifications = 0;
+        try {
+          const notifRes = await apiClient.getNotifications({ page: 1, page_size: 30 });
+          unreadNotifications = (notifRes.items || []).filter((n) => !n.is_read).length;
+        } catch {
+          failedServices.push("Notification");
+        }
+
+        setUnavailableServices(failedServices);
+        setPartnerStats({
+          totalHotels: ownedHotels.length,
+          activeHotels: ownedHotels.filter((h) => h.trang_thai === "HOAT_DONG").length,
+          totalRoomTypes,
+          totalRooms,
+          availableRooms,
+          occupiedRooms,
+          maintenanceRooms,
+          inactiveRooms,
+          unreadNotifications,
+        });
+        setLastUpdated(new Date().toLocaleTimeString("vi-VN"));
+        return;
+      }
+
+      // Admin Overview
       const gatewayHealthUrl = `${GATEWAY_API_BASE_URL.replace(/\/api\/v1\/?$/, "")}/health`;
       fetch(gatewayHealthUrl)
         .then((res) => res.json())
@@ -239,6 +360,188 @@ export default function AdminDashboardPage() {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
+  const display = (value: string | number, source: string) =>
+    isLoading
+      ? "…"
+      : unavailableServices.includes(source)
+        ? "—"
+        : typeof value === "number"
+          ? value.toLocaleString("vi-VN")
+          : value;
+
+  if (partnerMode) {
+    const partnerCards = [
+      {
+        title: "Khách sạn của tôi",
+        value: partnerStats.totalHotels,
+        icon: Building2,
+        source: "Hotel",
+        href: "/Hotels",
+      },
+      {
+        title: "Hạng phòng",
+        value: partnerStats.totalRoomTypes,
+        icon: Layers,
+        source: "Room",
+        href: "/Rooms",
+      },
+      {
+        title: "Tổng phòng vật lý",
+        value: partnerStats.totalRooms,
+        icon: Bed,
+        source: "Room",
+        href: "/Rooms",
+      },
+      {
+        title: "Phòng đang trống",
+        value: partnerStats.availableRooms,
+        icon: CheckCircle2,
+        source: "Room",
+        href: "/Rooms",
+      },
+    ];
+
+    return (
+      <div className="admin-page" data-page="Overview">
+        <PageHeader
+          title={`Xin chào, ${partnerName}`}
+          description="Cổng Đối tác Khách sạn — theo dõi khách sạn, hạng phòng và tình trạng phòng thuộc quyền sở hữu của bạn."
+        >
+          <button
+            onClick={fetchDashboardData}
+            disabled={isLoading}
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw size={16} className={isLoading ? "animate-spin" : ""} />
+            Làm mới dữ liệu
+          </button>
+        </PageHeader>
+
+        {unavailableServices.length > 0 && (
+          <p role="alert" className="admin-form-error">
+            Không tải được dữ liệu từ: {unavailableServices.join(", ")}.
+          </p>
+        )}
+
+        <section className="admin-kpi-grid" aria-label="Chỉ số đối tác">
+          {partnerCards.map((card) => (
+            <Link
+              href={card.href}
+              className="admin-kpi block hover:border-indigo-300 transition-colors"
+              key={card.title}
+            >
+              <div>
+                <p>{card.title}</p>
+                <card.icon size={19} aria-hidden="true" />
+              </div>
+              <strong>{display(card.value, card.source)}</strong>
+            </Link>
+          ))}
+        </section>
+
+        <div className="admin-overview-grid">
+          {/* Partner's Hotels List */}
+          <section className="admin-summary">
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div>
+                <h2>Khách sạn thuộc quyền quản lý</h2>
+                <p>Chỉ hiển thị các khách sạn do tài khoản Đối tác của bạn sở hữu.</p>
+              </div>
+              <Link
+                href="/Hotels"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:underline shrink-0"
+              >
+                Quản lý
+                <ArrowRight size={15} />
+              </Link>
+            </div>
+            {isLoading ? (
+              <p className="py-8 text-sm text-slate-500">Đang tải danh sách khách sạn…</p>
+            ) : partnerHotels.length === 0 ? (
+              <p className="py-8 text-sm text-slate-500">
+                Bạn chưa có khách sạn nào. Hãy vào mục <strong>Khách sạn của tôi</strong> để tạo khách sạn mới.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {partnerHotels.map((h) => {
+                  const badge = HOTEL_STATUS_BADGE[h.trang_thai] || {
+                    label: h.trang_thai,
+                    className: "bg-slate-100 text-slate-700 border-slate-200",
+                  };
+                  return (
+                    <div
+                      key={h.id_khach_san}
+                      className="py-3 flex items-center justify-between gap-3 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">
+                          {h.ten_khach_san}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {[h.dia_chi, h.thanh_pho].filter(Boolean).join(", ") || "Việt Nam"}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border shrink-0 ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Room Status Breakdown + Notifications */}
+          <div className="space-y-6">
+            <section className="admin-summary">
+              <h2>Tình trạng phòng của bạn</h2>
+              <p>Phân bổ theo trạng thái vận hành của phòng vật lý.</p>
+              <div className="admin-stat-line">
+                <span>Đang trống (AVAILABLE)</span>
+                <strong>{display(partnerStats.availableRooms, "Room")}</strong>
+              </div>
+              <div className="admin-stat-line">
+                <span>Đang có khách (OCCUPIED)</span>
+                <strong>{display(partnerStats.occupiedRooms, "Room")}</strong>
+              </div>
+              <div className="admin-stat-line">
+                <span>Bảo trì (MAINTENANCE)</span>
+                <strong>{display(partnerStats.maintenanceRooms, "Room")}</strong>
+              </div>
+              <div className="admin-stat-line">
+                <span>Tạm ngưng (INACTIVE)</span>
+                <strong>{display(partnerStats.inactiveRooms, "Room")}</strong>
+              </div>
+            </section>
+
+            <section className="admin-summary">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2">
+                  <Bell size={17} className="text-indigo-600" aria-hidden="true" />
+                  Thông báo cá nhân
+                </h2>
+                <Link
+                  href="/Notifications"
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  Mở hộp thư →
+                </Link>
+              </div>
+              <div className="admin-stat-line">
+                <span>Chưa đọc</span>
+                <strong>{display(partnerStats.unreadNotifications, "Notification")}</strong>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        {lastUpdated && <p className="text-xs text-slate-500">Cập nhật lúc {lastUpdated}</p>}
+      </div>
+    );
+  }
+
   const cards = [
     {
       title: "Tổng doanh thu",
@@ -269,15 +572,6 @@ export default function AdminDashboardPage() {
       href: "/Hotels",
     },
   ];
-
-  const display = (value: string | number, source: string) =>
-    isLoading
-      ? "…"
-      : unavailableServices.includes(source)
-        ? "—"
-        : typeof value === "number"
-          ? value.toLocaleString("vi-VN")
-          : value;
 
   const bookingsUnavailable =
     bookingStatusesIncomplete || unavailableServices.includes("Booking");
