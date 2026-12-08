@@ -3,6 +3,7 @@ import logging
 from datetime import datetime
 from typing import Optional, Dict, Any
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import desc, func
 from fastapi import HTTPException, status
 
@@ -14,6 +15,7 @@ from src.core.templates import (
     render_booking_confirmed_email,
     render_booking_cancelled_email,
     render_otp_email,
+    render_payment_success_email,
 )
 from src.core.email_sender import (
     SMTP_RECIPIENT_REJECTED_PERMANENTLY,
@@ -55,8 +57,10 @@ class NotificationService:
             du_lieu["ma_booking"] = req.ma_booking
 
         # 1. Render Template theo loại thông báo
-        if loai in ("BOOKING_CONFIRMED", "PAYMENT_SUCCESS"):
+        if loai == "BOOKING_CONFIRMED":
             subject, html_content, text_content = render_booking_confirmed_email(du_lieu)
+        elif loai == "PAYMENT_SUCCESS":
+            subject, html_content, text_content = render_payment_success_email(du_lieu)
         elif loai == "BOOKING_CANCELLED":
             subject, html_content, text_content = render_booking_cancelled_email(du_lieu)
         elif loai in ("OTP", "OTP_VERIFICATION", "NOTIFICATION.OTP.GENERATED"):
@@ -102,7 +106,19 @@ class NotificationService:
             thong_bao.ghi_chu_loi = None
             thong_bao.ngay_gui = None
 
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError:
+            if event_key:
+                db.rollback()
+                existing = (
+                    db.query(ThongBaoModel)
+                    .filter(ThongBaoModel.event_key == event_key)
+                    .first()
+                )
+                if existing is not None:
+                    return existing
+            raise
 
         # 3. Tạo bản ghi NoiDungThongBao (Che mã OTP trước khi lưu trữ lâu dài trong CSDL)
         saved_subject = subject
@@ -289,16 +305,14 @@ class NotificationService:
     @staticmethod
     @handle_database_errors("Không thể truy vấn thông báo")
     def get_notification_by_id(
-        db: Session, id_thong_bao: int, user_id: int
+        db: Session, id_thong_bao: int, user_id: Optional[int]
     ) -> Optional[ThongBaoModel]:
-        return (
-            db.query(ThongBaoModel)
-            .filter(
-                ThongBaoModel.id_thong_bao == id_thong_bao,
-                ThongBaoModel.id_tai_khoan == user_id,
-            )
-            .first()
+        query = db.query(ThongBaoModel).filter(
+            ThongBaoModel.id_thong_bao == id_thong_bao
         )
+        if user_id is not None:
+            query = query.filter(ThongBaoModel.id_tai_khoan == user_id)
+        return query.first()
 
     @staticmethod
     @handle_database_errors("Không thể truy vấn thống kê thông báo")

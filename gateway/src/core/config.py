@@ -1,8 +1,8 @@
 import os
 from pathlib import Path
-from typing import List, Union
+from typing import Annotated, List, Union
 from pydantic import field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, NoDecode
 
 
 def _resolve_env_file() -> str:
@@ -28,7 +28,7 @@ class GatewaySettings(BaseSettings):
     NOTIFICATION_SERVICE_URL: str = "http://127.0.0.1:8005"
 
     # CORS Configuration
-    CORS_ORIGINS: List[str] = [
+    CORS_ORIGINS: Annotated[List[str], NoDecode] = [
         "http://localhost:3000",
         "http://localhost:3001",
         "http://127.0.0.1:3000",

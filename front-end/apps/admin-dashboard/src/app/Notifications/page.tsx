@@ -28,7 +28,7 @@ import type {
   ThongBaoItem,
   TrangThaiThongBao,
 } from "@repo/types";
-import { apiClient, isPartnerRole } from "@/lib/api";
+import { apiClient, isPartnerRole, notifyNotificationsChanged } from "@/lib/api";
 
 const PAGE_SIZE = 15;
 
@@ -122,17 +122,17 @@ export default function NotificationsPage() {
   const fetchNotifications = useCallback(async () => {
     setIsLoading(true);
     try {
+      const isAllTab = !isPartnerRole() && activeTab === "all";
       const params = {
         status: statusFilter === "all" ? undefined : statusFilter,
         notification_type: typeFilter === "all" ? undefined : typeFilter,
-        recipient: debouncedRecipient || undefined,
+        recipient: isAllTab ? debouncedRecipient || undefined : undefined,
         page,
         page_size: PAGE_SIZE,
       };
-      const result =
-        !isPartnerRole() && activeTab === "all"
-          ? await apiClient.getAllNotifications(params)
-          : await apiClient.getNotifications(params);
+      const result = isAllTab
+        ? await apiClient.getAllNotifications(params)
+        : await apiClient.getNotifications(params);
       setNotifications(result.items);
       setTotal(result.total);
       setTotalPages(result.total_pages || 1);
@@ -162,10 +162,15 @@ export default function NotificationsPage() {
     if (usersList.length === 0) {
       setLoadingUsers(true);
       try {
-        const res = await apiClient.getAdminUsers({ page: 1, page_size: 100 });
-        const items = Array.isArray(res.items) ? res.items : [];
-        setUsersList(items);
-        const firstNonAdmin = items.find((u) => u.vai_tro !== "ADMIN") || items[0];
+        const firstPage = await apiClient.getAdminUsers({ page: 1, page_size: 100 });
+        const allItems = Array.isArray(firstPage.items) ? [...firstPage.items] : [];
+        const pages = firstPage.total_pages || 1;
+        for (let p = 2; p <= pages; p += 1) {
+          const nextRes = await apiClient.getAdminUsers({ page: p, page_size: 100 });
+          if (Array.isArray(nextRes.items)) allItems.push(...nextRes.items);
+        }
+        setUsersList(allItems);
+        const firstNonAdmin = allItems.find((u) => u.vai_tro !== "ADMIN") || allItems[0];
         if (firstNonAdmin) {
           setSelectedUserId(String(firstNonAdmin.id_tai_khoan));
         }
@@ -247,7 +252,7 @@ export default function NotificationsPage() {
     }
   };
 
-  const handleMarkAsRead = async (notification: ThongBaoItem) => {
+  const handleMarkAsRead = async (notification: ThongBaoItem): Promise<boolean> => {
     const notificationId = notification.id_thong_bao;
     setBusyId(notificationId);
     setNotifications((current) =>
@@ -262,10 +267,12 @@ export default function NotificationsPage() {
           item.id_thong_bao === updated.id_thong_bao ? updated : item,
         ),
       );
+      notifyNotificationsChanged();
       setToastMessage({
         type: "success",
         text: `Đã đánh dấu thông báo #${notification.id_thong_bao} là đã đọc.`,
       });
+      return true;
     } catch (error) {
       setNotifications((current) =>
         current.map((item) =>
@@ -278,6 +285,7 @@ export default function NotificationsPage() {
         type: "error",
         text: getErrorMessage(error, "Không thể đánh dấu thông báo đã đọc."),
       });
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -288,12 +296,20 @@ export default function NotificationsPage() {
     if (unread.length === 0) return;
     setMarkingAll(true);
     try {
-      await Promise.allSettled(
+      const results = await Promise.allSettled(
         unread.map((item) => apiClient.markNotificationAsRead(item.id_thong_bao)),
       );
+      const okCount = results.filter((r) => r.status === "fulfilled").length;
+      const failCount = results.length - okCount;
+      if (okCount > 0) {
+        notifyNotificationsChanged();
+      }
       setToastMessage({
-        type: "success",
-        text: `Đã đánh dấu đã đọc ${unread.length} thông báo.`,
+        type: failCount === 0 ? "success" : "error",
+        text:
+          failCount === 0
+            ? `Đã đánh dấu đã đọc ${okCount} thông báo.`
+            : `Đánh dấu thành công ${okCount}/${results.length} thông báo (${failCount} lỗi).`,
       });
       await fetchNotifications();
     } finally {
@@ -310,6 +326,7 @@ export default function NotificationsPage() {
     setBusyId(notification.id_thong_bao);
     try {
       await apiClient.deleteNotification(notification.id_thong_bao);
+      notifyNotificationsChanged();
       setNotifications((current) =>
         current.filter((item) => item.id_thong_bao !== notification.id_thong_bao),
       );
@@ -418,6 +435,8 @@ export default function NotificationsPage() {
             type="button"
             onClick={() => {
               setActiveTab("inbox");
+              setRecipientSearch("");
+              setDebouncedRecipient("");
               setPage(1);
             }}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-colors ${
@@ -1000,9 +1019,11 @@ export default function NotificationsPage() {
             {activeTab === "inbox" && !viewingNotice.is_read && (
               <button
                 type="button"
-                onClick={() => {
-                  void handleMarkAsRead(viewingNotice);
-                  setViewingNotice({ ...viewingNotice, is_read: true });
+                onClick={async () => {
+                  const ok = await handleMarkAsRead(viewingNotice);
+                  if (ok) {
+                    setViewingNotice({ ...viewingNotice, is_read: true });
+                  }
                 }}
                 className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
               >

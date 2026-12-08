@@ -71,37 +71,63 @@ export default function Navbar({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authUser, setAuthUser] = useState<TaiKhoanResponse | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const menuButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const u = getStoredAuthUser();
-    setAuthUser(u);
-    if (!u || pathname === "/login") {
+    if (pathname === "/login") {
+      setAuthReady(true);
       setUnreadCount(0);
       return;
     }
+    const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null;
+    const u = getStoredAuthUser();
+    if (!token || !u) {
+      setAuthUser(null);
+      setAuthReady(false);
+      setUnreadCount(0);
+      router.replace("/login");
+      return;
+    }
+    setAuthUser(u);
+    setAuthReady(true);
+
     let cancelled = false;
-    apiClient
-      .getNotifications({ page: 1, page_size: 30 })
-      .then((res) => {
-        if (!cancelled) {
-          setUnreadCount((res.items || []).filter((n) => !n.is_read).length);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setUnreadCount(0);
-      });
+    const refreshUnread = () => {
+      apiClient
+        .getNotifications({ page: 1, page_size: 30 })
+        .then((res) => {
+          if (!cancelled) {
+            setUnreadCount((res.items || []).filter((n) => !n.is_read).length);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setUnreadCount(0);
+        });
+    };
+
+    refreshUnread();
+    window.addEventListener("admin:notifications-changed", refreshUnread);
     return () => {
       cancelled = true;
+      window.removeEventListener("admin:notifications-changed", refreshUnread);
     };
-  }, [pathname]);
+  }, [pathname, router]);
 
   if (pathname === "/login") {
     return (
       <main id="admin-main" className="admin-login">
         {children}
       </main>
+    );
+  }
+
+  if (!authReady || !authUser) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 text-sm">
+        Đang kiểm tra phiên đăng nhập...
+      </div>
     );
   }
 
@@ -121,6 +147,7 @@ export default function Navbar({ children }: { children: ReactNode }) {
     );
 
   const displayName =
+    authUser?.ho_va_ten ||
     authUser?.profile?.ho_va_ten ||
     authUser?.nguoi_dung?.ho_va_ten ||
     authUser?.ten_dang_nhap ||

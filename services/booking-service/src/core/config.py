@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated, List, Union
 from urllib.parse import quote_plus
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -95,7 +95,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
 
     # Thoi gian giu cho
-    HOLD_MINUTES: int = 15
+    HOLD_MINUTES: int = Field(
+        default=15,
+        validation_alias=AliasChoices("HOLD_MINUTES", "HOLD_EXPIRE_MINUTES"),
+    )
 
     # RabbitMQ
     RABBITMQ_HOST: str = "localhost"
@@ -104,6 +107,7 @@ class Settings(BaseSettings):
     RABBITMQ_PASSWORD: str = "guest"
 
     # Cac service lien quan
+    HOTEL_SERVICE_URL: str = "http://127.0.0.1:8000/api/v1"
     PAYMENT_SERVICE_URL: str = "http://127.0.0.1:8004/api/v1"
     ROOM_SERVICE_URL: str = "http://127.0.0.1:8002/api/v1"
     NOTIFICATION_SERVICE_URL: str = "http://127.0.0.1:8005/api/v1"

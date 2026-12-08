@@ -3,8 +3,9 @@
 import React, { useEffect, useCallback, useState, use } from "react";
 import Link from "next/link";
 import { apiClient } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import { QRCode } from "@/components/QRCode";
-import { formatVND, formatDate, calculateNights } from "@/lib/utils";
+import { formatVND, formatDate, calculateNights, parseUtcDate } from "@/lib/utils";
 import type { KhachSanDetail } from "@repo/types";
 import {
   CheckCircle2,
@@ -28,13 +29,14 @@ export default function BookingSuccessPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = use(params);
+  const { isAuthenticated, isLoading: authLoading, openAuthModal } = useAuth();
   const [booking, setBooking] = useState<any>(null);
   const [hotelDetail, setHotelDetail] = useState<KhachSanDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
   const fetchBooking = useCallback(async () => {
-    if (!code) return;
+    if (!code || !isAuthenticated) return;
     setIsLoading(true);
     setErrorMessage("");
     try {
@@ -59,11 +61,16 @@ export default function BookingSuccessPage({
     } finally {
       setIsLoading(false);
     }
-  }, [code]);
+  }, [code, isAuthenticated]);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      setIsLoading(false);
+      return;
+    }
     fetchBooking();
-  }, [fetchBooking]);
+  }, [authLoading, isAuthenticated, fetchBooking]);
 
   const handlePrintTicket = () => {
     if (typeof window !== "undefined") {
@@ -71,11 +78,40 @@ export default function BookingSuccessPage({
     }
   };
 
-  if (isLoading) {
+  if (authLoading || isLoading) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-20 text-center">
         <div className="inline-block w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mb-4" />
         <p className="text-slate-500 font-medium">Đang tải thông tin vé điện tử...</p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="max-w-2xl mx-auto my-20 p-8 rounded-3xl bg-white border border-slate-200 text-center space-y-4 shadow-sm">
+        <div className="w-16 h-16 rounded-full bg-indigo-50 flex items-center justify-center mx-auto text-indigo-600">
+          <Ticket className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-900">Vui lòng đăng nhập để xem vé điện tử</h2>
+        <p className="text-sm text-slate-500">
+          Thông tin đơn đặt phòng <strong>{code}</strong> được bảo vệ và chỉ hiển thị cho chủ tài khoản.
+        </p>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => openAuthModal("login")}
+            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all"
+          >
+            Đăng nhập ngay
+          </button>
+          <Link
+            href="/"
+            className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
+          >
+            Về trang chủ
+          </Link>
+        </div>
       </div>
     );
   }
@@ -123,9 +159,14 @@ export default function BookingSuccessPage({
       .join(", ") || "Việt Nam";
   const nights = calculateNights(booking?.ngay_nhan_phong, booking?.ngay_tra_phong);
 
-  const isBookingConfirmed = booking?.trang_thai === "CONFIRMED";
   const bookingStatus =
     typeof booking?.trang_thai === "string" ? booking.trang_thai : "UNKNOWN";
+  const isBookingConfirmed =
+    bookingStatus === "CONFIRMED" || bookingStatus === "COMPLETED";
+  const holdDeadline = parseUtcDate(booking?.han_giu_cho);
+  const canResumePayment =
+    bookingStatus === "PENDING_PAYMENT" &&
+    (!holdDeadline || holdDeadline.getTime() > Date.now());
   const bookingStatusLabel =
     bookingStatus === "CONFIRMED"
       ? "ĐÃ XÁC NHẬN"
@@ -135,7 +176,9 @@ export default function BookingSuccessPage({
           ? "ĐÃ HỦY"
           : bookingStatus === "COMPLETED"
             ? "HOÀN THÀNH"
-            : bookingStatus;
+            : bookingStatus === "REFUNDED"
+              ? "ĐÃ HOÀN TIỀN"
+              : bookingStatus;
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -178,14 +221,20 @@ export default function BookingSuccessPage({
             : "Thông Tin Đơn Đặt Phòng"}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto">
-          {isBookingConfirmed ? (
+          {bookingStatus === "COMPLETED" ? (
+            <>Cảm ơn bạn đã hoàn tất kỳ lưu trú cùng LuxeStay!</>
+          ) : isBookingConfirmed ? (
             <>
               Vé điện tử và mã QR check-in đã được gửi tự động tới email{" "}
               <strong className="text-slate-800">{guest.email || "của bạn"}</strong>.
             </>
+          ) : bookingStatus === "PENDING_PAYMENT" ? (
+            <>
+              Đơn đặt phòng đang chờ thanh toán. Mã QR check-in sẽ kích hoạt ngay sau khi thanh toán thành công.
+            </>
           ) : (
             <>
-              Đơn đặt phòng hiện có trạng thái <strong>{bookingStatusLabel}</strong>. Mã QR check-in sẽ kích hoạt ngay sau khi thanh toán thành công.
+              Đơn đặt phòng hiện có trạng thái <strong>{bookingStatusLabel}</strong>.
             </>
           )}
         </p>
@@ -344,14 +393,25 @@ export default function BookingSuccessPage({
                   Mã check-in chỉ được cấp sau khi đơn đặt phòng được xác nhận.
                 </p>
                 {bookingStatus === "PENDING_PAYMENT" && (
-                  <button
-                    type="button"
-                    onClick={() => fetchBooking()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Kiểm tra lại trạng thái
-                  </button>
+                  <div className="flex flex-col gap-2">
+                    {canResumePayment && (
+                      <Link
+                        href={`/booking/checkout?resume_code=${encodeURIComponent(booking?.ma_booking || code)}`}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors shadow-sm"
+                      >
+                        Tiếp tục thanh toán ngay
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => fetchBooking()}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Kiểm tra lại trạng thái
+                    </button>
+                  </div>
                 )}
               </div>
             )}

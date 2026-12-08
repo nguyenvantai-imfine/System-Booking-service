@@ -3,7 +3,8 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { apiClient } from "@/lib/api";
+import { apiClient, notifyCustomerNotificationsChanged } from "@/lib/api";
+import { parseUtcDate } from "@/lib/utils";
 import type { ThongBaoItem } from "@repo/types";
 import {
   Bell,
@@ -26,12 +27,14 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export default function NotificationsPage() {
-  const { isAuthenticated, openAuthModal } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, openAuthModal } = useAuth();
   const [items, setItems] = useState<ThongBaoItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [actionError, setActionError] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [markingAll, setMarkingAll] = useState(false);
 
   const fetchNotifications = useCallback(async () => {
     setIsLoading(true);
@@ -54,32 +57,76 @@ export default function NotificationsPage() {
   }, [typeFilter]);
 
   useEffect(() => {
+    if (authLoading) return;
     if (isAuthenticated) {
       fetchNotifications();
     } else {
       setIsLoading(false);
     }
-  }, [isAuthenticated, fetchNotifications]);
+  }, [authLoading, isAuthenticated, fetchNotifications]);
 
   const handleMarkRead = async (id: number) => {
     setBusyId(id);
+    setActionError("");
     try {
       const updated = await apiClient.markNotificationAsRead(id);
       setItems((prev) => prev.map((n) => (n.id_thong_bao === id ? updated : n)));
+      notifyCustomerNotificationsChanged();
+    } catch (err: any) {
+      setActionError(err?.message || "Không thể đánh dấu thông báo đã đọc.");
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    const unread = items.filter((n) => !n.is_read);
+    if (unread.length === 0 || markingAll) return;
+    setMarkingAll(true);
+    setActionError("");
+    try {
+      const results = await Promise.allSettled(
+        unread.map((n) => apiClient.markNotificationAsRead(n.id_thong_bao)),
+      );
+      const updatedMap = new Map<number, ThongBaoItem>();
+      let failed = 0;
+      results.forEach((r) => {
+        if (r.status === "fulfilled") updatedMap.set(r.value.id_thong_bao, r.value);
+        else failed += 1;
+      });
+      if (updatedMap.size > 0) {
+        setItems((prev) => prev.map((n) => updatedMap.get(n.id_thong_bao) || n));
+        notifyCustomerNotificationsChanged();
+      }
+      if (failed > 0) {
+        setActionError(`Không thể cập nhật ${failed}/${unread.length} thông báo.`);
+      }
+    } finally {
+      setMarkingAll(false);
     }
   };
 
   const handleDelete = async (id: number) => {
     setBusyId(id);
+    setActionError("");
     try {
       await apiClient.deleteNotification(id);
       setItems((prev) => prev.filter((n) => n.id_thong_bao !== id));
+      notifyCustomerNotificationsChanged();
+    } catch (err: any) {
+      setActionError(err?.message || "Không thể xóa thông báo.");
     } finally {
       setBusyId(null);
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-20 text-center">
+        <div className="inline-block w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
@@ -125,16 +172,36 @@ export default function NotificationsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => fetchNotifications()}
-          disabled={isLoading}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-          Làm mới
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={handleMarkAllRead}
+              disabled={markingAll}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold disabled:opacity-50"
+            >
+              <Check className="w-3.5 h-3.5" />
+              {markingAll ? "Đang cập nhật..." : "Đánh dấu tất cả đã đọc"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => fetchNotifications()}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            Làm mới
+          </button>
+        </div>
       </div>
+
+      {actionError && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
 
       {/* Type Filter Pills */}
       <div className="flex flex-wrap items-center gap-2">
@@ -144,6 +211,7 @@ export default function NotificationsPage() {
           { id: "PAYMENT_SUCCESS", label: "Thanh toán" },
           { id: "BOOKING_CANCELLED", label: "Hủy đơn" },
           { id: "OTP", label: "OTP" },
+          { id: "SYSTEM", label: "Hệ thống" },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -215,7 +283,7 @@ export default function NotificationsPage() {
                       {TYPE_LABELS[item.loai_thong_bao] || item.loai_thong_bao}
                     </span>
                     <span className="text-[11px] text-slate-400">
-                      {new Date(item.ngay_tao).toLocaleString("vi-VN")}
+                      {(parseUtcDate(item.ngay_tao) || new Date(item.ngay_tao)).toLocaleString("vi-VN")}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
                       <Mail className="w-3 h-3" />

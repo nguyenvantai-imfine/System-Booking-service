@@ -2,10 +2,16 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, Query, status, HTTPException
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-from src.api.v1.dependencies import get_db, get_current_user_payload, require_admin
+from src.api.v1.dependencies import (
+    get_db,
+    get_current_user_payload,
+    require_admin,
+    require_admin_or_internal_service,
+)
 from src.schemas import (
     CreatePaymentRequest,
     SimulateIpnRequest,
+    RefundPaymentRequest,
     PaymentResponse,
     PaymentPaginatedResponse,
     PaymentStatsResponse,
@@ -114,6 +120,25 @@ async def simulate_ipn(
     ),
 ):
     return await PaymentService.simulate_ipn(db, payload)
+
+# 4.5. Hoàn tiền giao dịch (Admin hoặc Booking Service nội bộ)
+@router.post(
+    "/{id_or_booking}/refund",
+    response_model=PaymentResponse,
+    summary="Hoàn tiền giao dịch thanh toán thành công (SUCCESS -> REFUNDED)",
+)
+def refund_payment(
+    id_or_booking: str,
+    payload: Optional[RefundPaymentRequest] = None,
+    db: Session = Depends(get_db),
+    _: dict = Depends(require_admin_or_internal_service),
+):
+    return PaymentService.refund_payment(
+        db=db,
+        id_or_booking=id_or_booking,
+        reason=payload.ly_do if payload else None,
+    )
+
 
 # 5. Lấy danh sách toàn bộ giao dịch thanh toán
 @router.get(

@@ -65,6 +65,8 @@ services:
       JWT_ALGORITHM: HS256
       NOTIFICATION_SERVICE_URL: http://notification-service:8005/api/v1
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?Set INTERNAL_SERVICE_SECRET in environment}
+      ADMIN_ACCOUNT_ID: ${ADMIN_ACCOUNT_ID:-1}
+      ADMIN_NOTIFICATION_EMAIL: ${ADMIN_NOTIFICATION_EMAIL:-admin@hotel.com}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000","http://localhost:3001","http://127.0.0.1:3000","http://127.0.0.1:3001"]}
     healthcheck:
       test:
@@ -187,6 +189,7 @@ services:
       ROOM_SERVICE_URL: http://room-service:8002/api/v1
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?Set INTERNAL_SERVICE_SECRET in environment}
       HOTEL_SERVICE_URL: http://hotel-service:8000/api/v1
+      PAYMENT_SERVICE_URL: http://payment-service:8004/api/v1
       NOTIFICATION_SERVICE_URL: http://notification-service:8005/api/v1
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in environment}
       JWT_ALGORITHM: HS256

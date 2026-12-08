@@ -137,3 +137,112 @@ test("calls /hotels/my-hotels with pagination for partner hotel listing", async 
   assert.equal(url.searchParams.get("page_size"), "50");
   assert.equal(request.getAuthorization(), "Bearer partner-jwt");
 });
+
+test("refreshes access token once on 401 and retries original request", async () => {
+  let calls = [];
+  let refreshed = null;
+  let unauthorizedCalled = false;
+  const module = { exports: {} };
+  const sandbox = {
+    module,
+    exports: module.exports,
+    URLSearchParams,
+    require: (specifier) => {
+      if (specifier === "@repo/types") return {};
+      throw new Error(`Unexpected runtime dependency: ${specifier}`);
+    },
+    fetch: async (url, options) => {
+      calls.push({ url, auth: options.headers?.Authorization });
+      if (url.endsWith("/auth/refresh")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            access_token: "fresh-access-jwt",
+            refresh_token: "fresh-refresh-jwt",
+            token_type: "bearer",
+          }),
+        };
+      }
+      if (options.headers?.Authorization === "Bearer expired-jwt") {
+        return { ok: false, status: 401, text: async () => '{"detail":"Token expired"}' };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ id_tai_khoan: 1, ten_dang_nhap: "customer1" }),
+      };
+    },
+  };
+
+  vm.runInNewContext(outputText, sandbox, { filename: "api-client.js" });
+  const client = module.exports.createApiClient({
+    baseUrl: "http://localhost:8080/api/v1",
+    getAuthToken: () => "expired-jwt",
+    getRefreshToken: () => "valid-refresh-jwt",
+    onTokensRefreshed: (tokens) => {
+      refreshed = tokens;
+    },
+    onUnauthorized: () => {
+      unauthorizedCalled = true;
+    },
+  });
+
+  const me = await client.getMe();
+  assert.equal(me.id_tai_khoan, 1);
+  assert.equal(refreshed.access_token, "fresh-access-jwt");
+  assert.equal(unauthorizedCalled, false);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].auth, "Bearer fresh-access-jwt");
+});
+
+test("invokes onUnauthorized when 401 refresh fails", async () => {
+  let unauthorizedCalled = false;
+  const module = { exports: {} };
+  const sandbox = {
+    module,
+    exports: module.exports,
+    URLSearchParams,
+    require: (specifier) => {
+      if (specifier === "@repo/types") return {};
+      throw new Error(`Unexpected runtime dependency: ${specifier}`);
+    },
+    fetch: async (url) => {
+      if (url.endsWith("/auth/refresh")) {
+        return { ok: false, status: 401, text: async () => '{"detail":"Invalid refresh"}' };
+      }
+      return { ok: false, status: 401, text: async () => '{"detail":"Unauthorized"}' };
+    },
+  };
+
+  vm.runInNewContext(outputText, sandbox, { filename: "api-client.js" });
+  const client = module.exports.createApiClient({
+    baseUrl: "http://localhost:8080/api/v1",
+    getAuthToken: () => "expired-jwt",
+    getRefreshToken: () => "bad-refresh-jwt",
+    onUnauthorized: () => {
+      unauthorizedCalled = true;
+    },
+  });
+
+  await assert.rejects(() => client.getMe(), (err) => err.statusCode === 401);
+  assert.equal(unauthorizedCalled, true);
+});
+
+test("calls refundPayment and updateBookingStatus with expected routes and payloads", async () => {
+  const refundReq = createRequest(
+    () => "admin-jwt",
+    undefined,
+    (client) => client.refundPayment(99, "Admin refund"),
+  );
+  await refundReq.request;
+  assert.equal(new URL(refundReq.getUrl()).pathname, "/api/v1/payments/99/refund");
+
+  const statusReq = createRequest(
+    () => "admin-jwt",
+    undefined,
+    (client) => client.updateBookingStatus("BK-99", { trang_thai: "COMPLETED", ly_do: "Checked out" }),
+  );
+  await statusReq.request;
+  assert.equal(new URL(statusReq.getUrl()).pathname, "/api/v1/bookings/BK-99/status");
+});

@@ -528,6 +528,9 @@ class BookingService:
                 "gia": listed_price,
             })
 
+        # 4.1.5. Kiem tra khach san dang hoat dong (HOAT_DONG) truoc khi giu cho.
+        BookingService._verify_hotel_is_active(payload.id_khach_san)
+
         sorted_phong_ids = sorted(room_ids)
 
         try:
@@ -1149,6 +1152,27 @@ class BookingService:
                 detail="Co loi xay ra khi huy booking.",
             )
 
+        # Dong bo hoan tien voi Payment Service neu don da thanh toan (CONFIRMED).
+        if old_status == TrangThaiBookingEnum.CONFIRMED.value:
+            refunded = BookingService._trigger_payment_refund(
+                booking.id_dat_phong,
+                reason or f"Hoan tien do huy don {booking.ma_booking}",
+            )
+            if refunded:
+                try:
+                    booking.nhat_ky.append(
+                        NhatKyBookingModel(
+                            trang_thai_cu=booking.trang_thai,
+                            trang_thai_moi=booking.trang_thai,
+                            ly_do="Da dong bo hoan tien thanh cong voi Payment Service.",
+                            thoi_gian=datetime.utcnow(),
+                        )
+                    )
+                    db.commit()
+                    db.refresh(booking)
+                except Exception:
+                    db.rollback()
+
         # Gui thong bao sau khi commit.
 
         try:
@@ -1186,6 +1210,133 @@ class BookingService:
         return booking
 
     # =========================================================
+    # 8.5. CAP NHAT TRANG THAI BOOKING (ADMIN: COMPLETED / REFUNDED)
+    # =========================================================
+
+    @staticmethod
+    def _verify_hotel_is_active(id_khach_san: int) -> None:
+        from src.core.correlation import get_correlation_id
+        hotel_base = getattr(settings, "HOTEL_SERVICE_URL", "").strip().rstrip("/")
+        if not hotel_base:
+            return
+        headers = {"User-Agent": "booking-service", "Accept": "application/json"}
+        cid = get_correlation_id()
+        if cid:
+            headers["X-Correlation-ID"] = cid
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                resp = client.get(f"{hotel_base}/hotels/{id_khach_san}", headers=headers)
+            if resp.status_code == 404:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Khong tim thay khach san ID {id_khach_san}.",
+                )
+            if resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, dict):
+                    hotel_status = str(data.get("trang_thai", "")).upper()
+                    if hotel_status in {"CHO_DUYET", "TAM_DUNG", "DA_XOA"} or data.get("is_deleted") is True:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"Khach san ID {id_khach_san} hien khong mo dat phong ({hotel_status}).",
+                        )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("Hotel status verification skipped due to upstream error: %s", exc)
+
+    @staticmethod
+    def _trigger_payment_refund(id_dat_phong: int, reason: str) -> bool:
+        from src.core.correlation import get_correlation_id
+        payment_base = getattr(settings, "PAYMENT_SERVICE_URL", "").strip().rstrip("/")
+        secret = getattr(settings, "INTERNAL_SERVICE_SECRET", "").strip()
+        if not payment_base or not secret:
+            return False
+        headers = {
+            "User-Agent": "booking-service",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Internal-Service-Secret": secret,
+        }
+        cid = get_correlation_id()
+        if cid:
+            headers["X-Correlation-ID"] = cid
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                resp = client.post(
+                    f"{payment_base}/payments/{id_dat_phong}/refund",
+                    headers=headers,
+                    json={"ly_do": reason[:255]},
+                )
+                return resp.status_code in (200, 201)
+        except Exception as exc:
+            logger.warning("Failed to trigger refund on Payment Service for booking %s: %s", id_dat_phong, exc)
+            return False
+
+    @staticmethod
+    def update_booking_status(
+        db: Session,
+        id_or_code: str,
+        new_status: TrangThaiBookingEnum,
+        reason: Optional[str] = None,
+    ) -> DatPhongModel:
+        try:
+            booking = BookingService.get_booking_by_id_or_code(
+                db=db,
+                id_or_code=id_or_code,
+                lock=True,
+            )
+            old_status = booking.trang_thai
+            target = new_status.value
+            if old_status == target:
+                db.rollback()
+                return booking
+
+            allowed = {
+                TrangThaiBookingEnum.CONFIRMED.value: {
+                    TrangThaiBookingEnum.COMPLETED.value,
+                    TrangThaiBookingEnum.REFUNDED.value,
+                },
+                TrangThaiBookingEnum.CANCELLED.value: {
+                    TrangThaiBookingEnum.REFUNDED.value,
+                },
+            }
+            if target not in allowed.get(old_status, set()):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Khong the chuyen trang thai booking tu {old_status} sang {target}.",
+                )
+
+            if target == TrangThaiBookingEnum.REFUNDED.value:
+                BookingService._trigger_payment_refund(
+                    booking.id_dat_phong,
+                    reason or f"Hoan tien don {booking.ma_booking} tu Admin Dashboard",
+                )
+
+            booking.trang_thai = target
+            booking.nhat_ky.append(
+                NhatKyBookingModel(
+                    trang_thai_cu=old_status,
+                    trang_thai_moi=target,
+                    ly_do=reason or f"Cap nhat trang thai tu {old_status} sang {target}.",
+                    thoi_gian=datetime.utcnow(),
+                )
+            )
+            db.commit()
+            db.refresh(booking)
+            return booking
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception:
+            db.rollback()
+            logger.exception("Error while updating booking status.")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Co loi xay ra khi cap nhat trang thai booking.",
+            )
+
+    # =========================================================
     # 9. TAO BOOKING MAU
     # =========================================================
 
@@ -1219,7 +1370,7 @@ class BookingService:
                 trang_thai=(
                     TrangThaiBookingEnum.CONFIRMED.value
                 ),
-                han_giu_cho=None,
+                han_giu_cho=now_utc,
             )
 
             sample.chi_tiet.append(

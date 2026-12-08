@@ -1,7 +1,7 @@
 import re
 from datetime import datetime
 from typing import List, Optional, Generic, TypeVar
-from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator, ConfigDict
 from src.models.khach_san import TrangThaiKhachSan
 from src.models.quy_tac_khach_san import LoaiChinhSach
 
@@ -217,6 +217,13 @@ class KhachSanUpdate(BaseModel):
         if not re.match(r"^(\+?[0-9]{6,15})$", v_clean):
             raise ValueError("Số điện thoại không hợp lệ (yêu cầu từ 6 đến 15 chữ số)")
         return v_clean
+
+    @model_validator(mode="after")
+    def reject_null_for_required_fields(self):
+        for field_name in ("ten_khach_san", "trang_thai"):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} không được để trống.")
+        return self
 
 
 # ------------------------------------------------------------------------------

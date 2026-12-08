@@ -39,6 +39,12 @@ class KhuyenMaiBase(BaseModel):
     phan_tram_giam: float = Field(..., ge=0, le=100)
     mo_ta: Optional[str] = Field(None, max_length=255)
 
+    @model_validator(mode="after")
+    def validate_date_range(self):
+        if self.ngay_ket_thuc < self.ngay_bat_dau:
+            raise ValueError("ngay_ket_thuc phải lớn hơn hoặc bằng ngay_bat_dau.")
+        return self
+
 class KhuyenMaiCreate(KhuyenMaiBase):
     pass
 
@@ -72,7 +78,7 @@ class LoaiPhongUpdate(BaseModel):
 
     @model_validator(mode="after")
     def reject_null_for_required_fields(self):
-        required_fields = ("ten_loai_phong", "suc_chua_nguoi_lon", "gia_co_ban_mot_dem")
+        required_fields = ("ten_loai_phong", "suc_chua_nguoi_lon", "suc_chua_tre_em", "gia_co_ban_mot_dem")
         for field_name in required_fields:
             if field_name in self.model_fields_set and getattr(self, field_name) is None:
                 raise ValueError(f"{field_name} không được để trống.")

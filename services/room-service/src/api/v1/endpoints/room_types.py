@@ -1,7 +1,12 @@
 from typing import List
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
-from src.api.v1.dependencies import get_db, require_partner_or_admin, check_hotel_ownership
+from src.api.v1.dependencies import (
+    get_db,
+    require_partner_or_admin,
+    check_hotel_ownership,
+    verify_hotel_exists,
+)
 from src.models import LoaiPhongModel
 from src.schemas import (
     LoaiPhongCreate,
@@ -26,6 +31,8 @@ def create_room_type(
     user: dict = Depends(require_partner_or_admin),
 ):
     check_hotel_ownership(hotel_id, user)
+    if str(user.get("role", "")).upper() == "ADMIN":
+        verify_hotel_exists(hotel_id)
     return RoomTypeService.create_room_type(db, hotel_id, payload)
 
 # 2. Danh sách loại phòng của khách sạn

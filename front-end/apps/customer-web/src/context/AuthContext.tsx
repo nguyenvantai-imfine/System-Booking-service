@@ -54,7 +54,82 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
+
+    const handleExpired = () => {
+      setToken(null);
+      setUser(null);
+    };
+    const handleUpdated = () => {
+      const nextToken = localStorage.getItem("customer_token");
+      if (nextToken) setToken(nextToken);
+    };
+    window.addEventListener("customer:auth-expired", handleExpired);
+    window.addEventListener("customer:auth-updated", handleUpdated);
+    return () => {
+      window.removeEventListener("customer:auth-expired", handleExpired);
+      window.removeEventListener("customer:auth-updated", handleUpdated);
+    };
   }, []);
+
+  const applySessionFromTokens = async (tokenRes: Awaited<ReturnType<typeof apiClient.login>>, fallbackIdentifier: string) => {
+    if (!tokenRes.access_token) {
+      throw new Error("Không nhận được token xác thực");
+    }
+
+    const accessToken = tokenRes.access_token;
+    localStorage.setItem("customer_token", accessToken);
+    if (tokenRes.refresh_token) {
+      localStorage.setItem("customer_refresh_token", tokenRes.refresh_token);
+    }
+    setToken(accessToken);
+
+    let customerProfile: CustomerUser | null = null;
+    if (tokenRes.user) {
+      const u = tokenRes.user;
+      const profile = u.profile || u.nguoi_dung;
+      const fullName =
+        u.ho_va_ten ||
+        profile?.ho_va_ten ||
+        (profile ? [profile.ho, profile.ten].filter(Boolean).join(" ") : "") ||
+        u.ten_dang_nhap;
+      customerProfile = {
+        id: u.id_tai_khoan,
+        ho_ten: fullName || u.ten_dang_nhap,
+        email: u.email,
+        sdt: u.sdt || undefined,
+        vai_tro: u.vai_tro,
+      };
+    }
+
+    // Luôn nạp hồ sơ đầy đủ từ /users/me để đảm bảo có sdt và thông tin mới nhất
+    try {
+      const me = await apiClient.getMe();
+      const profile = me.profile || me.nguoi_dung;
+      const fullName =
+        profile?.ho_va_ten ||
+        (profile ? [profile.ho, profile.ten].filter(Boolean).join(" ") : "") ||
+        me.ho_va_ten ||
+        me.ten_dang_nhap;
+      customerProfile = {
+        id: me.id_tai_khoan,
+        ho_ten: fullName || me.ten_dang_nhap,
+        email: me.email,
+        sdt: me.sdt || undefined,
+        vai_tro: me.vai_tro,
+      };
+    } catch {
+      if (!customerProfile) {
+        customerProfile = {
+          ho_ten: fallbackIdentifier.split("@")[0],
+          email: fallbackIdentifier,
+        };
+      }
+    }
+
+    localStorage.setItem("customer_user", JSON.stringify(customerProfile));
+    setUser(customerProfile);
+    setIsAuthModalOpen(false);
+  };
 
   const openAuthModal = (mode: "login" | "register" = "login") => {
     setAuthModalMode(mode);
@@ -71,61 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ten_dang_nhap_hoac_email: emailOrUsername,
         mat_khau: pass,
       });
-
-      if (!tokenRes.access_token) {
-        throw new Error("Không nhận được token xác thực");
-      }
-
-      const accessToken = tokenRes.access_token;
-      localStorage.setItem("customer_token", accessToken);
-      setToken(accessToken);
-
-      // Extract user info from token response or getMe()
-      if (tokenRes.user) {
-        const u = tokenRes.user;
-        const profile = u.profile || u.nguoi_dung;
-        const fullName =
-          profile?.ho_va_ten ||
-          (profile ? [profile.ho, profile.ten].filter(Boolean).join(" ") : (u as any).ho_va_ten) ||
-          u.ten_dang_nhap;
-
-        const customerProfile: CustomerUser = {
-          id: u.id_tai_khoan,
-          ho_ten: fullName || u.ten_dang_nhap,
-          email: u.email,
-          sdt: u.sdt || undefined,
-          vai_tro: u.vai_tro,
-        };
-        localStorage.setItem("customer_user", JSON.stringify(customerProfile));
-        setUser(customerProfile);
-      } else {
-        try {
-          const me = await apiClient.getMe();
-          const profile = me.profile || me.nguoi_dung;
-          const fullName =
-            profile?.ho_va_ten ||
-            (profile ? [profile.ho, profile.ten].filter(Boolean).join(" ") : me.ten_dang_nhap);
-
-          const customerProfile: CustomerUser = {
-            id: me.id_tai_khoan,
-            ho_ten: fullName || me.ten_dang_nhap,
-            email: me.email,
-            sdt: me.sdt || undefined,
-            vai_tro: me.vai_tro,
-          };
-          localStorage.setItem("customer_user", JSON.stringify(customerProfile));
-          setUser(customerProfile);
-        } catch {
-          const fallbackProfile: CustomerUser = {
-            ho_ten: emailOrUsername.split("@")[0],
-            email: emailOrUsername,
-          };
-          localStorage.setItem("customer_user", JSON.stringify(fallbackProfile));
-          setUser(fallbackProfile);
-        }
-      }
-
-      setIsAuthModalOpen(false);
+      await applySessionFromTokens(tokenRes, emailOrUsername);
       return true;
     } catch (err: any) {
       console.error("Login failed:", err);
@@ -141,12 +162,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     sdt?: string;
   }): Promise<boolean> => {
     try {
-      // Split full name into ho and ten
       const nameParts = payload.ho_ten.trim().split(" ");
       const ho = nameParts.length > 1 ? nameParts[0] : "";
       const ten = nameParts.length > 1 ? nameParts.slice(1).join(" ") : nameParts[0];
 
-      await apiClient.register({
+      const tokenRes = await apiClient.register({
         ten_dang_nhap: payload.ten_dang_nhap,
         email: payload.email,
         mat_khau: payload.mat_khau,
@@ -156,8 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         vai_tro: "CUSTOMER",
       });
 
-      // Tự động đăng nhập sau khi đăng ký thành công
-      await login(payload.ten_dang_nhap, payload.mat_khau);
+      await applySessionFromTokens(tokenRes, payload.email);
       return true;
     } catch (err: any) {
       console.error("Register failed:", err);
@@ -172,6 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const fullName =
         profile?.ho_va_ten ||
         (profile ? [profile.ho, profile.ten].filter(Boolean).join(" ") : "") ||
+        me.ho_va_ten ||
         me.ten_dang_nhap;
       const updated: CustomerUser = {
         id: me.id_tai_khoan,
@@ -189,6 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     localStorage.removeItem("customer_token");
+    localStorage.removeItem("customer_refresh_token");
     localStorage.removeItem("customer_user");
     setToken(null);
     setUser(null);

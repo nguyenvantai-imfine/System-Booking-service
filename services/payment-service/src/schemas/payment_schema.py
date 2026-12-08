@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_serializer
 from src.models.thanh_toan import PhuongThucThanhToanEnum, TrangThaiThanhToanEnum
 
 class GenerateOtpRequest(BaseModel):
@@ -29,6 +29,10 @@ class SimulateIpnRequest(BaseModel):
     trang_thai: TrangThaiThanhToanEnum = TrangThaiThanhToanEnum.SUCCESS
     note: Optional[str] = Field("Mô phỏng IPN từ cổng thanh toán", max_length=255)
 
+
+class RefundPaymentRequest(BaseModel):
+    ly_do: Optional[str] = Field("Hoàn tiền theo yêu cầu", max_length=255)
+
 class PaymentResponse(BaseModel):
     id_thanh_toan: int
     id_dat_phong: int
@@ -44,6 +48,13 @@ class PaymentResponse(BaseModel):
     ghi_chu: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("ngay_tao", "ngay_thanh_toan")
+    def serialize_utc_datetime(self, value: Optional[datetime]) -> Optional[str]:
+        if value is None:
+            return None
+        dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        return dt.isoformat().replace("+00:00", "Z")
 
 class PaymentPaginatedResponse(BaseModel):
     items: List[PaymentResponse]

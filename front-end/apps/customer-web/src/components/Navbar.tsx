@@ -52,18 +52,23 @@ export function Navbar() {
       return;
     }
     let cancelled = false;
-    apiClient
-      .getNotifications({ page: 1, page_size: 30 })
-      .then((res) => {
-        if (cancelled) return;
-        const items = Array.isArray(res?.items) ? res.items : [];
-        setUnreadCount(items.filter((item) => !item.is_read).length);
-      })
-      .catch(() => {
-        if (!cancelled) setUnreadCount(0);
-      });
+    const refreshUnread = () => {
+      apiClient
+        .getNotifications({ page: 1, page_size: 30 })
+        .then((res) => {
+          if (cancelled) return;
+          const items = Array.isArray(res?.items) ? res.items : [];
+          setUnreadCount(items.filter((item) => !item.is_read).length);
+        })
+        .catch(() => {
+          if (!cancelled) setUnreadCount(0);
+        });
+    };
+    refreshUnread();
+    window.addEventListener("customer:notifications-changed", refreshUnread);
     return () => {
       cancelled = true;
+      window.removeEventListener("customer:notifications-changed", refreshUnread);
     };
   }, [isAuthenticated, pathname]);
 

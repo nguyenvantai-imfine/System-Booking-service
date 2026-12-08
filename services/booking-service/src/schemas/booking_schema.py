@@ -1,5 +1,5 @@
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import List, Optional
 
@@ -8,11 +8,19 @@ from pydantic import (
     EmailStr,
     Field,
     ConfigDict,
+    field_serializer,
     model_validator,
     field_validator,
 )
 
 from src.models.dat_phong import TrangThaiBookingEnum
+
+
+def _serialize_utc(value: Optional[datetime]) -> Optional[str]:
+    if value is None:
+        return None
+    dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    return dt.isoformat().replace("+00:00", "Z")
 
 
 # =========================================================
@@ -185,6 +193,10 @@ class NhatKyBookingResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    @field_serializer("thoi_gian")
+    def serialize_thoi_gian(self, value: datetime) -> str:
+        return _serialize_utc(value)
+
 
 # =========================================================
 # 4. YEU CAU TAO BOOKING
@@ -288,6 +300,10 @@ class BookingResponse(BaseModel):
         from_attributes=True,
         json_encoders={Decimal: float},
     )
+
+    @field_serializer("han_giu_cho", "ngay_tao", "ngay_cap_nhat")
+    def serialize_utc_timestamps(self, value: Optional[datetime]) -> Optional[str]:
+        return _serialize_utc(value)
 
     @model_validator(mode="after")
     def ensure_tax_and_room_amount(self):

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { X, Mail, Lock, User, Phone, LogIn, UserPlus, AlertCircle, CheckCircle2 } from "lucide-react";
 
@@ -22,31 +22,17 @@ export function AuthModal() {
 
   // Forgot password mode
   const [isForgotMode, setIsForgotMode] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [isForgotSubmitting, setIsForgotSubmitting] = useState(false);
 
-  if (!isAuthModalOpen) return null;
-
-  const handleForgotSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Xóa trạng thái nhạy cảm / banner cũ mỗi khi đóng hoặc mở lại modal
+  useEffect(() => {
     setErrorMsg("");
     setSuccessMsg("");
-    if (!forgotEmail.trim()) {
-      setErrorMsg("Vui lòng nhập địa chỉ email đã đăng ký!");
-      return;
-    }
-    setIsForgotSubmitting(true);
-    try {
-      await new Promise((r) => setTimeout(r, 600));
-      setSuccessMsg(
-        "Yêu cầu đã được tiếp nhận! Nếu email khớp với tài khoản, hướng dẫn đặt lại mật khẩu đã được gửi đến hòm thư của bạn. Bạn cũng có thể liên hệ tổng đài 1900 8888 để được hỗ trợ trực tiếp."
-      );
-    } catch {
-      setErrorMsg("Không thể gửi yêu cầu khôi phục. Vui lòng thử lại sau.");
-    } finally {
-      setIsForgotSubmitting(false);
-    }
-  };
+    setIsForgotMode(false);
+    setLoginPassword("");
+    setRegPassword("");
+  }, [isAuthModalOpen, authModalMode]);
+
+  if (!isAuthModalOpen) return null;
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,45 +168,19 @@ export function AuthModal() {
           )}
 
           {isForgotMode ? (
-            <form onSubmit={handleForgotSubmit} className="space-y-4">
-              <div className="text-xs text-slate-600 leading-relaxed bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-100">
-                Nhập địa chỉ email tài khoản của bạn để nhận hướng dẫn khôi phục mật khẩu hoặc liên hệ tổng đài 24/7.
+            <div className="space-y-4">
+              <div className="text-xs text-slate-600 leading-relaxed bg-indigo-50/70 p-4 rounded-xl border border-indigo-100 space-y-2">
+                <p className="font-semibold text-slate-800">
+                  Tính năng đặt lại mật khẩu tự động qua email đang được hoàn thiện.
+                </p>
+                <p>
+                  Vui lòng liên hệ bộ phận hỗ trợ LuxeStay để được xác minh và cấp lại mật khẩu:
+                </p>
+                <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                  <li>Hotline 24/7: <strong className="text-indigo-700">1900 8888</strong></li>
+                  <li>Email hỗ trợ: <strong className="text-indigo-700">hotro@hotelbooking.com</strong></li>
+                </ul>
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1.5">
-                  Email tài khoản
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="email"
-                    required
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="customer@hotel.com"
-                    className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div className="text-xs text-slate-500 pt-1">
-                Hotline hỗ trợ khẩn cấp: <strong className="text-indigo-700">1900 8888</strong>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isForgotSubmitting}
-                className="w-full mt-2 flex items-center justify-center gap-2 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-600/25 transition-all disabled:opacity-60"
-              >
-                {isForgotSubmitting ? (
-                  <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <span>Gửi hướng dẫn khôi phục</span>
-                )}
-              </button>
 
               <button
                 type="button"
@@ -229,11 +189,11 @@ export function AuthModal() {
                   setSuccessMsg("");
                   setIsForgotMode(false);
                 }}
-                className="w-full py-2 text-xs font-bold text-slate-600 hover:text-indigo-600 transition-colors text-center"
+                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition-colors text-center"
               >
                 ← Quay lại Đăng nhập
               </button>
-            </form>
+            </div>
           ) : authModalMode === "login" ? (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div>

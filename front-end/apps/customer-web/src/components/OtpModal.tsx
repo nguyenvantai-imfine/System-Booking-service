@@ -18,6 +18,7 @@ interface OtpModalProps {
   email: string;
   txnCode: string;
   bookingCode: string;
+  expiresAt?: number;
   onVerify: (otpCode: string) => Promise<void>;
   onResend: () => Promise<void>;
   isVerifying: boolean;
@@ -42,6 +43,7 @@ export function OtpModal({
   email,
   txnCode,
   bookingCode,
+  expiresAt,
   onVerify,
   onResend,
   isVerifying,
@@ -49,40 +51,40 @@ export function OtpModal({
   errorMessage,
   clearError,
 }: OtpModalProps) {
+  const getRemainingSeconds = (targetTs?: number) => {
+    if (!targetTs) return 180;
+    return Math.max(0, Math.ceil((targetTs - Date.now()) / 1000));
+  };
+
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
-  const [countdown, setCountdown] = useState<number>(180);
+  const [countdown, setCountdown] = useState<number>(() => getRemainingSeconds(expiresAt));
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Reset inputs and timer whenever modal is opened
+  // Reset inputs and sync countdown from server expiration timestamp when opened or refreshed
   useEffect(() => {
     if (isOpen) {
       setOtp(["", "", "", "", "", ""]);
-      setCountdown(180);
-      if (clearError) clearError();
+      setCountdown(getRemainingSeconds(expiresAt));
       const timer = setTimeout(() => {
         inputRefs.current[0]?.focus();
       }, 100);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, clearError]);
+  }, [isOpen, expiresAt]);
 
-  // Countdown timer: 180 seconds
+  // Countdown timer synced to real wall-clock expiration
   useEffect(() => {
     if (!isOpen) return;
-    if (countdown <= 0) return;
-
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
+    const tick = () => {
+      if (expiresAt) {
+        setCountdown(getRemainingSeconds(expiresAt));
+      } else {
+        setCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
+      }
+    };
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [isOpen, countdown]);
+  }, [isOpen, expiresAt]);
 
   // Keyboard accessibility: ESC closes modal
   useEffect(() => {
@@ -287,24 +289,25 @@ export function OtpModal({
               </span>
             </div>
           ) : (
-            <div className="space-y-2">
-              <p className="text-center text-xs text-rose-600 font-semibold">
-                Mã xác thực OTP đã hết hạn (180 giây).
-              </p>
-              <button
-                type="button"
-                onClick={handleResendClick}
-                disabled={isResending}
-                className="w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all flex items-center justify-center gap-2 border border-indigo-200/80 disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${isResending ? "animate-spin" : ""}`}
-                />
-                <span>
-                  {isResending ? "Đang gửi lại mã mới..." : "Gửi lại mã OTP"}
-                </span>
-              </button>
-            </div>
+            <p className="text-center text-xs text-rose-600 font-semibold">
+              Mã xác thực OTP đã hết hạn. Vui lòng gửi lại mã mới.
+            </p>
+          )}
+
+          {(countdown === 0 || countdown <= 150 || Boolean(errorMessage)) && (
+            <button
+              type="button"
+              onClick={handleResendClick}
+              disabled={isResending}
+              className="w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all flex items-center justify-center gap-2 border border-indigo-200/80 disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isResending ? "animate-spin" : ""}`}
+              />
+              <span>
+                {isResending ? "Đang gửi lại mã mới..." : "Gửi lại mã OTP mới"}
+              </span>
+            </button>
           )}
 
           {/* Confirm Button */}

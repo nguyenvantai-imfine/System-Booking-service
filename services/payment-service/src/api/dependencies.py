@@ -2,8 +2,9 @@
 dependencies.py - Các dependency xác thực và phân quyền cho Payment Service.
 Bao gồm: Xác thực JWT Bearer Token, kiểm tra quyền Admin, cung cấp DB session.
 """
+import secrets
 from typing import Optional
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 
@@ -102,8 +103,28 @@ def require_admin(
     return payload
 
 
+def require_admin_or_internal_service(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    x_internal_service_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Internal-Service-Secret",
+    ),
+) -> dict:
+    """Cho phép Admin (JWT) hoặc dịch vụ nội bộ (X-Internal-Service-Secret) gọi API đối soát/hoàn tiền."""
+    configured = settings.INTERNAL_SERVICE_SECRET.strip()
+    if (
+        configured
+        and x_internal_service_secret
+        and secrets.compare_digest(x_internal_service_secret.strip(), configured)
+    ):
+        return {"sub": "0", "role": "SERVICE"}
+    payload = get_current_user_payload(credentials)
+    return require_admin(payload)
+
+
 __all__ = [
     "get_db",
     "get_current_user_payload",
     "require_admin",
+    "require_admin_or_internal_service",
 ]

@@ -1,6 +1,8 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
+from src.core.config import settings
 from src.models import TaiKhoanModel, NguoiDungModel, VaiTroEnum, TrangThaiTaiKhoanEnum
 from src.schemas.auth_schema import RegisterRequest, LoginRequest, TokenResponse, UserBrief
 from src.core.security import hash_password, verify_password, create_access_token, create_refresh_token, decode_token
@@ -42,18 +44,25 @@ class AuthService:
             vai_tro=role,
             trang_thai=TrangThaiTaiKhoanEnum.ACTIVE,
         )
-        db.add(tai_khoan)
-        db.flush()
+        try:
+            db.add(tai_khoan)
+            db.flush()
 
-        # Tạo hồ sơ người dùng tương ứng (1:1)
-        profile = NguoiDungModel(
-            id_tai_khoan=tai_khoan.id_tai_khoan,
-            ho=req.ho,
-            ten=req.ten,
-        )
-        db.add(profile)
-        db.commit()
-        db.refresh(tai_khoan)
+            # Tạo hồ sơ người dùng tương ứng (1:1)
+            profile = NguoiDungModel(
+                id_tai_khoan=tai_khoan.id_tai_khoan,
+                ho=req.ho,
+                ten=req.ten,
+            )
+            db.add(profile)
+            db.commit()
+            db.refresh(tai_khoan)
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tên đăng nhập hoặc email đã tồn tại trong hệ thống.",
+            )
 
         # Cấp token
         access_token = create_access_token({
@@ -69,6 +78,7 @@ class AuthService:
             id_tai_khoan=tai_khoan.id_tai_khoan,
             ten_dang_nhap=tai_khoan.ten_dang_nhap,
             email=tai_khoan.email,
+            sdt=tai_khoan.sdt,
             vai_tro=tai_khoan.vai_tro,
             trang_thai=tai_khoan.trang_thai,
             ho_va_ten=profile.ho_va_ten,
@@ -78,6 +88,7 @@ class AuthService:
         return TokenResponse(
             access_token=access_token,
             refresh_token=refresh_token,
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             user=user_brief,
         )
 
@@ -133,6 +144,7 @@ class AuthService:
             id_tai_khoan=tai_khoan.id_tai_khoan,
             ten_dang_nhap=tai_khoan.ten_dang_nhap,
             email=tai_khoan.email,
+            sdt=tai_khoan.sdt,
             vai_tro=tai_khoan.vai_tro,
             trang_thai=tai_khoan.trang_thai,
             ho_va_ten=ho_va_ten,
@@ -142,6 +154,7 @@ class AuthService:
         return TokenResponse(
             access_token=access_token,
             refresh_token=refresh_token,
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             user=user_brief,
         )
 
@@ -185,6 +198,7 @@ class AuthService:
             id_tai_khoan=tai_khoan.id_tai_khoan,
             ten_dang_nhap=tai_khoan.ten_dang_nhap,
             email=tai_khoan.email,
+            sdt=tai_khoan.sdt,
             vai_tro=tai_khoan.vai_tro,
             trang_thai=tai_khoan.trang_thai,
             ho_va_ten=ho_va_ten,
@@ -194,5 +208,6 @@ class AuthService:
         return TokenResponse(
             access_token=new_access_token,
             refresh_token=new_refresh_token,
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             user=user_brief,
         )

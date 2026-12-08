@@ -292,7 +292,9 @@ export interface CreateHotelInput {
   }>;
 }
 
-export interface UpdateHotelInput extends Partial<CreateHotelInput> {}
+export type UpdateHotelInput = {
+  [K in keyof CreateHotelInput]?: CreateHotelInput[K] | null;
+};
 
 // ==============================================================================
 // USER SERVICE & AUTH SPECIFIC TYPES (Microservice User API)
@@ -320,7 +322,9 @@ export interface TaiKhoanResponse {
   sdt?: string | null;
   vai_tro: VaiTro;
   trang_thai: TrangThaiTaiKhoan;
-  ngay_tao: string;
+  ngay_tao?: string;
+  ho_va_ten?: string | null;
+  avatar?: string | null;
   profile?: NguoiDungProfile | null;
   nguoi_dung?: NguoiDungProfile | null;
 }
@@ -329,7 +333,7 @@ export interface TokenResponse {
   access_token: string;
   refresh_token: string;
   token_type: string;
-  expires_in: number;
+  expires_in?: number;
   user: TaiKhoanResponse;
 }
 
@@ -343,7 +347,7 @@ export interface RegisterRequest {
   email: string;
   mat_khau: string;
   sdt?: string;
-  vai_tro?: "CUSTOMER" | "PARTNER";
+  vai_tro?: VaiTro;
   ho?: string;
   ten?: string;
 }
@@ -525,7 +529,7 @@ export interface DatPhongItem {
   thue_phi?: number;
   tong_tien: number;
   trang_thai: TrangThaiBooking;
-  han_giu_cho: string;
+  han_giu_cho?: string | null;
   ngay_tao: string;
   ngay_cap_nhat: string;
   chi_tiet: ChiTietDatPhong[];
@@ -623,6 +627,7 @@ export interface PaymentStats {
   success_count: number;
   pending_count: number;
   failed_count: number;
+  sync_failed_count?: number;
 }
 
 export interface GetPaymentsParams {

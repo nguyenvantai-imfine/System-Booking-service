@@ -178,11 +178,17 @@ export default function HotelsPage() {
     const partner = isPartnerRole();
     setPartnerMode(partner);
     try {
+      setSelectedHotels(new Set());
       if (partner) {
-        const res = await apiClient.getMyHotels({ page: 1, page_size: 100 });
+        const firstPage = await apiClient.getMyHotels({ page: 1, page_size: 100 });
+        const allItems: KhachSanBrief[] = Array.isArray(firstPage.items) ? [...firstPage.items] : [];
+        for (let p = 2; p <= (firstPage.total_pages || 1); p += 1) {
+          const nextRes = await apiClient.getMyHotels({ page: p, page_size: 100 });
+          if (Array.isArray(nextRes.items)) allItems.push(...nextRes.items);
+        }
         const kw = debouncedSearch.trim().toLowerCase();
         const cityNorm = cityFilter.toLowerCase();
-        const filtered = (res.items || []).filter((h) => {
+        const filtered = allItems.filter((h) => {
           if (statusFilter !== "all" && h.trang_thai !== statusFilter) return false;
           if (
             cityFilter !== "all" &&
@@ -198,17 +204,22 @@ export default function HotelsPage() {
         });
         setHotels(filtered);
       } else {
-        const res = await apiClient.getHotels({
+        const queryBase = {
           keyword: debouncedSearch || undefined,
           city: cityFilter !== "all" ? cityFilter : undefined,
           trang_thai:
             statusFilter !== "all"
               ? (statusFilter as TrangThaiKhachSan)
               : undefined,
-          page: 1,
           page_size: 100,
-        });
-        setHotels(res.items || []);
+        };
+        const firstPage = await apiClient.getHotels({ ...queryBase, page: 1 });
+        const allItems: KhachSanBrief[] = Array.isArray(firstPage.items) ? [...firstPage.items] : [];
+        for (let p = 2; p <= (firstPage.total_pages || 1); p += 1) {
+          const nextRes = await apiClient.getHotels({ ...queryBase, page: p });
+          if (Array.isArray(nextRes.items)) allItems.push(...nextRes.items);
+        }
+        setHotels(allItems);
       }
     } catch (err: unknown) {
       console.error("Lỗi tải danh sách khách sạn:", err);
@@ -309,18 +320,37 @@ export default function HotelsPage() {
     if (selectedHotels.size === 0) return;
     setActionLoading(true);
     try {
-      const ids = Array.from(selectedHotels);
-      await Promise.all(ids.map((id) => apiClient.changeHotelStatus(id, newStatus)));
+      const visibleIds = new Set(hotels.map((h) => h.id_khach_san));
+      const ids = Array.from(selectedHotels).filter((id) => {
+        if (!visibleIds.has(id)) return false;
+        if (partnerMode) {
+          const h = hotels.find((item) => item.id_khach_san === id);
+          if (h?.trang_thai === "CHO_DUYET") return false;
+        }
+        return true;
+      });
+      if (ids.length === 0) {
+        setToast({
+          type: "error",
+          message: "Không có khách sạn đủ điều kiện đổi trạng thái (khách sạn chờ duyệt cần Admin xử lý).",
+        });
+        return;
+      }
+      const results = await Promise.allSettled(
+        ids.map((id) => apiClient.changeHotelStatus(id, newStatus)),
+      );
+      const okCount = results.filter((r) => r.status === "fulfilled").length;
+      const failCount = results.length - okCount;
       setToast({
-        type: "success",
-        message: `Đã cập nhật ${ids.length} khách sạn sang "${getTrangThaiLabel(newStatus)}" thành công!`,
+        type: failCount === 0 ? "success" : "error",
+        message:
+          failCount === 0
+            ? `Đã cập nhật ${okCount} khách sạn sang "${getTrangThaiLabel(newStatus)}" thành công!`
+            : `Cập nhật ${okCount}/${results.length} khách sạn thành công (${failCount} lỗi).`,
       });
       setSelectedHotels(new Set());
-      await fetchHotels();
-    } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, "Thao tác thất bại");
-      setToast({ type: "error", message: `Lỗi cập nhật hàng loạt: ${msg}` });
     } finally {
+      await fetchHotels();
       setActionLoading(false);
     }
   };
@@ -329,18 +359,21 @@ export default function HotelsPage() {
     if (selectedHotels.size === 0) return;
     setActionLoading(true);
     try {
-      const ids = Array.from(selectedHotels);
-      await Promise.all(ids.map((id) => apiClient.deleteHotel(id)));
+      const visibleIds = new Set(hotels.map((h) => h.id_khach_san));
+      const ids = Array.from(selectedHotels).filter((id) => visibleIds.has(id));
+      const results = await Promise.allSettled(ids.map((id) => apiClient.deleteHotel(id)));
+      const okCount = results.filter((r) => r.status === "fulfilled").length;
+      const failCount = results.length - okCount;
       setToast({
-        type: "success",
-        message: `Đã xóa mềm ${ids.length} khách sạn thành công!`,
+        type: failCount === 0 ? "success" : "error",
+        message:
+          failCount === 0
+            ? `Đã xóa mềm ${okCount} khách sạn thành công!`
+            : `Xóa mềm ${okCount}/${results.length} khách sạn thành công (${failCount} lỗi).`,
       });
       setSelectedHotels(new Set());
-      await fetchHotels();
-    } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, "Thao tác thất bại");
-      setToast({ type: "error", message: `Lỗi xóa hàng loạt: ${msg}` });
     } finally {
+      await fetchHotels();
       setActionLoading(false);
       setDeleteConfirm({ isOpen: false });
     }
@@ -418,15 +451,15 @@ export default function HotelsPage() {
     try {
       const payload: UpdateHotelInput = {
         ten_khach_san: editForm.ten_khach_san.trim(),
-        email_khach_san: editForm.email_khach_san.trim() || undefined,
-        sdt_khach_san: editForm.sdt_khach_san.trim() || undefined,
-        dia_chi: editForm.dia_chi.trim() || undefined,
-        phuong_xa: editForm.phuong_xa.trim() || undefined,
-        quan_huyen: editForm.quan_huyen.trim() || undefined,
-        thanh_pho: editForm.thanh_pho.trim() || undefined,
-        tinh: editForm.thanh_pho.trim() || undefined,
-        ten_nguoi_lien_he: editForm.ten_nguoi_lien_he.trim() || undefined,
-        sdt_nguoi_lien_he: editForm.sdt_nguoi_lien_he.trim() || undefined,
+        email_khach_san: editForm.email_khach_san.trim() || null,
+        sdt_khach_san: editForm.sdt_khach_san.trim() || null,
+        dia_chi: editForm.dia_chi.trim() || null,
+        phuong_xa: editForm.phuong_xa.trim() || null,
+        quan_huyen: editForm.quan_huyen.trim() || null,
+        thanh_pho: editForm.thanh_pho.trim() || null,
+        tinh: editForm.thanh_pho.trim() || null,
+        ten_nguoi_lien_he: editForm.ten_nguoi_lien_he.trim() || null,
+        sdt_nguoi_lien_he: editForm.sdt_nguoi_lien_he.trim() || null,
       };
       await apiClient.updateHotel(editingHotel.id_khach_san, payload);
       setToast({
@@ -1385,7 +1418,7 @@ export default function HotelsPage() {
 
               <div className="flex gap-2">
                 <input
-                  type="url"
+                  type="text"
                   value={photoInput}
                   onChange={(e) => setPhotoInput(e.target.value)}
                   onKeyDown={(e) => {

@@ -138,7 +138,7 @@ def health_check(response: Response):
             type(exc).__name__,
         )
 
-    healthy = database_connected and rabbitmq_connected
+    healthy = database_connected and (rabbitmq_connected or not settings.RABBITMQ_ENABLED)
     if not healthy:
         response.status_code = 503
 

@@ -84,6 +84,7 @@ export default function PaymentsPage() {
   const [ipnStatus, setIpnStatus] = useState<"SUCCESS" | "FAILED">("SUCCESS");
   const [ipnNote, setIpnNote] = useState("");
   const [isSubmittingIpn, setIsSubmittingIpn] = useState(false);
+  const [busyTxn, setBusyTxn] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Debounce tìm kiếm
@@ -145,11 +146,16 @@ export default function PaymentsPage() {
 
   // Kích hoạt mô phỏng IPN nhanh từ dòng dữ liệu
   const handleQuickSimulateIpn = async (payment: ThanhToanItem, status: "SUCCESS" | "FAILED") => {
+    if (busyTxn) return;
+    setBusyTxn(payment.ma_giao_dich_gateway);
     try {
       const outcome = await apiClient.simulateIpn({
         ma_giao_dich_gateway: payment.ma_giao_dich_gateway,
         trang_thai: status,
-        note: `Mô phỏng IPN ${status} từ Admin Dashboard`,
+        note:
+          payment.trang_thai === "SYNC_FAILED"
+            ? "Đối soát lại giao dịch SYNC_FAILED từ Admin Dashboard"
+            : `Mô phỏng IPN ${status} từ Admin Dashboard`,
       });
       setToastMessage(getIpnFeedback(outcome, status));
       fetchPayments();
@@ -159,6 +165,40 @@ export default function PaymentsPage() {
         type: "error",
         text: getApiErrorMessage(err, "Mô phỏng IPN thất bại."),
       });
+    } finally {
+      setBusyTxn(null);
+    }
+  };
+
+  // Hoàn tiền giao dịch đã thanh toán thành công (SUCCESS -> REFUNDED)
+  const handleRefundPayment = async (payment: ThanhToanItem) => {
+    if (busyTxn) return;
+    if (
+      !confirm(
+        `Hoàn tiền ${Number(payment.so_tien).toLocaleString("vi-VN")} đ cho giao dịch ${payment.ma_giao_dich_gateway} (đơn ${payment.ma_booking})?`
+      )
+    ) {
+      return;
+    }
+    setBusyTxn(payment.ma_giao_dich_gateway);
+    try {
+      await apiClient.refundPayment(
+        payment.id_thanh_toan,
+        `Hoàn tiền thủ công cho đơn ${payment.ma_booking} từ Admin Dashboard`
+      );
+      setToastMessage({
+        type: "success",
+        text: `Đã hoàn tiền thành công cho giao dịch ${payment.ma_giao_dich_gateway}.`,
+      });
+      fetchPayments();
+      fetchStats();
+    } catch (err: any) {
+      setToastMessage({
+        type: "error",
+        text: getApiErrorMessage(err, "Hoàn tiền giao dịch thất bại."),
+      });
+    } finally {
+      setBusyTxn(null);
     }
   };
 
@@ -442,6 +482,7 @@ export default function PaymentsPage() {
               <option value="all">Tất cả Trạng thái</option>
               <option value="SUCCESS">Thành công</option>
               <option value="PENDING">Đang chờ xử lý</option>
+              <option value="SYNC_FAILED">Cần đối soát</option>
               <option value="FAILED">Thất bại</option>
               <option value="REFUNDED">Đã hoàn tiền</option>
             </select>
@@ -512,15 +553,24 @@ export default function PaymentsPage() {
                       <div className="font-mono text-xs font-bold text-slate-800 bg-slate-100 px-2 py-1 rounded border border-slate-200 inline-block">
                         {p.ma_giao_dich_gateway}
                       </div>
-                      {p.payment_url && (
-                        <a
-                          href={p.payment_url}
-                          target="_blank"
-                          rel="noreferrer"
+                      {(p.trang_thai === "PENDING" || p.trang_thai === "SYNC_FAILED") && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIpnTxnGateway(p.ma_giao_dich_gateway);
+                            setIpnStatus("SUCCESS");
+                            setIpnNote(
+                              p.trang_thai === "SYNC_FAILED"
+                                ? "Đối soát lại giao dịch SYNC_FAILED"
+                                : "Xác nhận thanh toán từ Admin Dashboard"
+                            );
+                            setFormError(null);
+                            setIsIpnModalOpen(true);
+                          }}
                           className="flex items-center gap-1 text-[11px] text-indigo-600 hover:underline mt-1"
                         >
-                          Cổng thanh toán <ExternalLink className="w-3 h-3" />
-                        </a>
+                          Mở mô phỏng IPN <ExternalLink className="w-3 h-3" />
+                        </button>
                       )}
                     </td>
                     <td className="px-5 py-4">
@@ -545,20 +595,41 @@ export default function PaymentsPage() {
                       {p.trang_thai === "PENDING" ? (
                         <div className="flex items-center justify-center gap-1.5">
                           <button
+                            disabled={busyTxn === p.ma_giao_dich_gateway}
                             onClick={() => handleQuickSimulateIpn(p, "SUCCESS")}
                             title="Mô phỏng Thanh toán Thành Công (SUCCESS)"
-                            className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-xs font-semibold border border-emerald-200 transition" aria-label="Mô phỏng Thanh toán Thành Công (SUCCESS)"
+                            className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-xs font-semibold border border-emerald-200 transition disabled:opacity-50" aria-label="Mô phỏng Thanh toán Thành Công (SUCCESS)"
                           >
                             Xác nhận TT
                           </button>
                           <button
+                            disabled={busyTxn === p.ma_giao_dich_gateway}
                             onClick={() => handleQuickSimulateIpn(p, "FAILED")}
                             title="Mô phỏng Thanh toán Thất Bại (FAILED)"
-                            className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg text-xs font-semibold border border-rose-200 transition" aria-label="Mô phỏng Thanh toán Thất Bại (FAILED)"
+                            className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg text-xs font-semibold border border-rose-200 transition disabled:opacity-50" aria-label="Mô phỏng Thanh toán Thất Bại (FAILED)"
                           >
                             Báo lỗi
                           </button>
                         </div>
+                      ) : p.trang_thai === "SYNC_FAILED" ? (
+                        <button
+                          disabled={busyTxn === p.ma_giao_dich_gateway}
+                          onClick={() => handleQuickSimulateIpn(p, "SUCCESS")}
+                          title="Đối soát lại trạng thái Booking cho giao dịch SYNC_FAILED"
+                          className="px-2.5 py-1 bg-amber-50 text-amber-800 hover:bg-amber-100 rounded-lg text-xs font-semibold border border-amber-200 transition disabled:opacity-50"
+                        >
+                          Đối soát lại
+                        </button>
+                      ) : p.trang_thai === "SUCCESS" ? (
+                        <button
+                          disabled={busyTxn === p.ma_giao_dich_gateway}
+                          onClick={() => handleRefundPayment(p)}
+                          title="Hoàn tiền giao dịch (chuyển REFUNDED & ghi lịch sử hoàn tiền)"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-lg text-xs font-semibold border border-purple-200 transition disabled:opacity-50"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Hoàn tiền
+                        </button>
                       ) : (
                         <span className="text-xs text-slate-400 italic">Đã kết thúc</span>
                       )}

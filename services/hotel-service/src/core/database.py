@@ -10,6 +10,7 @@ from src.core.config import settings
 # Khởi tạo SQLAlchemy Engine cho SQL Server
 engine = create_engine(
     settings.DATABASE_URL,
+    pool_pre_ping=True,
     connect_args={"fast_executemany": True}
 )
 

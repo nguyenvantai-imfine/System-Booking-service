@@ -12,7 +12,7 @@ import {
   Minus,
   X,
 } from "lucide-react";
-import { getTodayDateString } from "@/lib/utils";
+import { addDaysDateString, getTodayDateString } from "@/lib/utils";
 
 interface SearchBarProps {
   initialCity?: string;
@@ -34,21 +34,23 @@ const POPULAR_CITIES = [
   "Nha Trang",
 ];
 
-function isKnownCity(value: string): boolean {
+function resolveCanonicalCity(value: string): string | null {
   const normalized = value
     .trim()
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d");
-  return POPULAR_CITIES.some((c) => {
+  if (!normalized) return null;
+  const matched = POPULAR_CITIES.find((c) => {
     const normCity = c
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/đ/g, "d");
-    return normCity === normalized || normCity.includes(normalized) && normalized.length >= 4;
+    return normCity === normalized || (normCity.includes(normalized) && normalized.length >= 4);
   });
+  return matched || null;
 }
 
 export function SearchBar({
@@ -110,14 +112,18 @@ export function SearchBar({
     const query = new URLSearchParams();
     const trimmed = destination.trim();
     if (trimmed) {
-      if (isKnownCity(trimmed)) {
-        query.set("city", trimmed);
+      const canonicalCity = resolveCanonicalCity(trimmed);
+      if (canonicalCity) {
+        query.set("city", canonicalCity);
       } else {
         query.set("keyword", trimmed);
       }
     }
-    if (checkIn) query.set("check_in", checkIn);
-    if (checkOut) query.set("check_out", checkOut);
+    const safeCheckIn = checkIn || getTodayDateString(0);
+    const safeCheckOut =
+      checkOut && checkOut > safeCheckIn ? checkOut : addDaysDateString(safeCheckIn, 1);
+    query.set("check_in", safeCheckIn);
+    query.set("check_out", safeCheckOut);
     if (adults) query.set("adults", adults.toString());
     if (children) query.set("children", children.toString());
     if (rooms) query.set("rooms", rooms.toString());
@@ -223,9 +229,7 @@ export function SearchBar({
                   const val = e.target.value;
                   setCheckIn(val);
                   if (val && val >= checkOut) {
-                    const next = new Date(`${val}T00:00:00Z`);
-                    next.setUTCDate(next.getUTCDate() + 1);
-                    setCheckOut(next.toISOString().slice(0, 10));
+                    setCheckOut(addDaysDateString(val, 1));
                   }
                 }}
                 className="w-full text-xs font-bold text-slate-900 focus:outline-none bg-transparent"
@@ -246,7 +250,7 @@ export function SearchBar({
                 type="date"
                 required
                 value={checkOut}
-                min={checkIn || getTodayDateString(1)}
+                min={addDaysDateString(checkIn || getTodayDateString(0), 1)}
                 onChange={(e) => setCheckOut(e.target.value)}
                 className="w-full text-xs font-bold text-slate-900 focus:outline-none bg-transparent"
               />

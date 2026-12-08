@@ -113,9 +113,13 @@ export default function BookingsPage() {
     fetchBookings();
   }, [fetchBookings]);
 
+  const [busyBookingId, setBusyBookingId] = useState<number | null>(null);
+
   // Thao tác xác nhận đơn
   const handleConfirmBooking = async (booking: DatPhongItem) => {
+    if (busyBookingId !== null) return;
     if (!confirm(`Xác nhận đơn đặt phòng "${booking.ma_booking}"?`)) return;
+    setBusyBookingId(booking.id_dat_phong);
     try {
       await apiClient.confirmBooking(booking.id_dat_phong, "Xác nhận thủ công từ Admin Dashboard");
       setToastMessage({
@@ -132,12 +136,45 @@ export default function BookingsPage() {
         type: "error",
         text: getApiErrorMessage(err, "Xác nhận đơn thất bại."),
       });
+    } finally {
+      setBusyBookingId(null);
+    }
+  };
+
+  // Thao tác hoàn thành đơn (Check-out)
+  const handleCompleteBooking = async (booking: DatPhongItem) => {
+    if (busyBookingId !== null) return;
+    if (!confirm(`Đánh dấu đơn "${booking.ma_booking}" đã hoàn thành lưu trú (COMPLETED)?`)) return;
+    setBusyBookingId(booking.id_dat_phong);
+    try {
+      await apiClient.updateBookingStatus(booking.id_dat_phong, {
+        trang_thai: "COMPLETED",
+        ly_do: "Khách đã trả phòng (Check-out) từ Admin Dashboard",
+      });
+      setToastMessage({
+        type: "success",
+        text: `Đơn ${booking.ma_booking} đã chuyển sang Hoàn thành (COMPLETED).`,
+      });
+      fetchBookings();
+      if (selectedBooking?.id_dat_phong === booking.id_dat_phong) {
+        const updated = await apiClient.getBookingDetail(booking.id_dat_phong);
+        setSelectedBooking(updated);
+      }
+    } catch (err: any) {
+      setToastMessage({
+        type: "error",
+        text: getApiErrorMessage(err, "Cập nhật hoàn thành đơn thất bại."),
+      });
+    } finally {
+      setBusyBookingId(null);
     }
   };
 
   // Thao tác hủy đơn
   const handleCancelBooking = async (booking: DatPhongItem) => {
+    if (busyBookingId !== null) return;
     if (!confirm(`Bạn có chắc chắn muốn hủy đơn "${booking.ma_booking}" và giải phóng phòng?`)) return;
+    setBusyBookingId(booking.id_dat_phong);
     try {
       await apiClient.cancelBooking(booking.id_dat_phong);
       setToastMessage({
@@ -154,6 +191,8 @@ export default function BookingsPage() {
         type: "error",
         text: getApiErrorMessage(err, "Hủy đơn thất bại."),
       });
+    } finally {
+      setBusyBookingId(null);
     }
   };
 
@@ -377,19 +416,33 @@ export default function BookingsPage() {
 
                         {b.trang_thai === "PENDING_PAYMENT" && (
                           <button
+                            disabled={busyBookingId === b.id_dat_phong}
                             onClick={() => handleConfirmBooking(b)}
                             title="Xác nhận thanh toán"
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition" aria-label="Xác nhận thanh toán"
+                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition disabled:opacity-40" aria-label="Xác nhận thanh toán"
                           >
                             <CheckCircle className="w-4 h-4" />
                           </button>
                         )}
 
+                        {b.trang_thai === "CONFIRMED" && (
+                          <button
+                            disabled={busyBookingId === b.id_dat_phong}
+                            onClick={() => handleCompleteBooking(b)}
+                            title="Hoàn thành lưu trú (Check-out)"
+                            className="px-2 py-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition disabled:opacity-40"
+                            aria-label="Hoàn thành lưu trú"
+                          >
+                            Check-out
+                          </button>
+                        )}
+
                         {(b.trang_thai === "PENDING_PAYMENT" || b.trang_thai === "CONFIRMED") && (
                           <button
+                            disabled={busyBookingId === b.id_dat_phong}
                             onClick={() => handleCancelBooking(b)}
                             title="Hủy đơn & nhả phòng"
-                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition" aria-label="Hủy đơn & nhả phòng"
+                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition disabled:opacity-40" aria-label="Hủy đơn & nhả phòng"
                           >
                             <XCircle className="w-4 h-4" />
                           </button>
@@ -476,7 +529,9 @@ export default function BookingsPage() {
               <div>
                 <span className="text-xs text-slate-400 block">Thời hạn giữ chỗ</span>
                 <span className="font-semibold text-amber-700">
-                  {new Date(selectedBooking.han_giu_cho).toLocaleTimeString("vi-VN")}
+                  {selectedBooking.han_giu_cho
+                    ? new Date(selectedBooking.han_giu_cho).toLocaleString("vi-VN")
+                    : "—"}
                 </span>
               </div>
               <div>

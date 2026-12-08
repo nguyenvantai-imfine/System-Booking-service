@@ -4,7 +4,7 @@ import React, { useEffect, useCallback, useState, use, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/api";
-import { formatVND, getTodayDateString, calculateNights } from "@/lib/utils";
+import { addDaysDateString, formatVND, getTodayDateString, calculateNights } from "@/lib/utils";
 import {
   extractHotelImages,
   FALLBACK_HOTEL_IMAGES,
@@ -38,7 +38,9 @@ function HotelDetailContent({ hotelId }: { hotelId: number }) {
   const searchParams = useSearchParams();
 
   const checkIn = String(searchParams.get("check_in") || getTodayDateString(0));
-  const checkOut = String(searchParams.get("check_out") || getTodayDateString(1));
+  const rawCheckOut = String(searchParams.get("check_out") || "");
+  const checkOut =
+    rawCheckOut && rawCheckOut > checkIn ? rawCheckOut : addDaysDateString(checkIn, 1);
   const adultsParam = Math.max(1, parseInt(searchParams.get("adults") || "2", 10) || 2);
   const childrenParam = Math.max(0, parseInt(searchParams.get("children") || "0", 10) || 0);
   const numGuests = adultsParam + childrenParam;
@@ -186,6 +188,10 @@ function HotelDetailContent({ hotelId }: { hotelId: number }) {
 
   const handleBookNow = (roomType: LoaiPhongDetail) => {
     setBookingWarning("");
+    if (hotel && hotel.trang_thai !== "HOAT_DONG") {
+      setBookingWarning("Khách sạn này hiện tạm ngừng nhận đặt phòng trực tuyến.");
+      return;
+    }
     if (availabilityError) {
       setBookingWarning(availabilityError);
       return;
@@ -356,9 +362,21 @@ function HotelDetailContent({ hotelId }: { hotelId: number }) {
       {/* Hotel Title & Address */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+          <div
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${
+              hotel.trang_thai === "HOAT_DONG"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                : "bg-amber-50 border-amber-200 text-amber-800"
+            }`}
+          >
             <ShieldCheck className="w-3.5 h-3.5" />
-            {hotel.trang_thai === "HOAT_DONG" ? "Đang mở đặt phòng" : hotel.trang_thai}
+            {hotel.trang_thai === "HOAT_DONG"
+              ? "Đang mở đặt phòng"
+              : hotel.trang_thai === "TAM_DUNG"
+                ? "Tạm ngừng kinh doanh"
+                : hotel.trang_thai === "CHO_DUYET"
+                  ? "Đang chờ phê duyệt"
+                  : "Không nhận đặt phòng"}
           </div>
           <h1 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
             {hotel.ten_khach_san}
@@ -752,12 +770,18 @@ function HotelDetailContent({ hotelId }: { hotelId: number }) {
                           <button
                             type="button"
                             onClick={() => handleBookNow(type)}
-                            disabled={Boolean(availabilityError) || availableForType.length === 0}
+                            disabled={
+                              hotel.trang_thai !== "HOAT_DONG" ||
+                              Boolean(availabilityError) ||
+                              availableForType.length === 0
+                            }
                             className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-600/20 active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            {availableForType.length === 0
-                              ? "Hết phòng"
-                              : "Chọn phòng & Đặt ngay"}
+                            {hotel.trang_thai !== "HOAT_DONG"
+                              ? "Tạm ngừng nhận khách"
+                              : availableForType.length === 0
+                                ? "Hết phòng"
+                                : "Chọn phòng & Đặt ngay"}
                           </button>
                         </div>
                       </div>

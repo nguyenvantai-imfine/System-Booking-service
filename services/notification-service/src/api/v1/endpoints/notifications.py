@@ -7,6 +7,7 @@ import math
 from src.core.database import get_db
 from src.core.security import (
     get_current_user_id,
+    get_current_user_identity,
     require_admin,
     require_internal_service,
 )
@@ -119,10 +120,12 @@ def get_all_notifications_admin(
 def get_notification_detail(
     id_thong_bao: int,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id),
+    identity: tuple[int, str] = Depends(get_current_user_identity),
 ):
     """Lấy chi tiết thông báo theo ID"""
-    item = NotificationService.get_notification_by_id(db, id_thong_bao, user_id)
+    user_id, role = identity
+    scope_user_id = None if role == "ADMIN" else user_id
+    item = NotificationService.get_notification_by_id(db, id_thong_bao, scope_user_id)
     if not item:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -134,10 +137,12 @@ def get_notification_detail(
 def preview_email_html(
     id_thong_bao: int,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id),
+    identity: tuple[int, str] = Depends(get_current_user_identity),
 ):
     """Xem trực tiếp giao diện HTML của email đã gửi"""
-    item = NotificationService.get_notification_by_id(db, id_thong_bao, user_id)
+    user_id, role = identity
+    scope_user_id = None if role == "ADMIN" else user_id
+    item = NotificationService.get_notification_by_id(db, id_thong_bao, scope_user_id)
     if not item or not item.noi_dung:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

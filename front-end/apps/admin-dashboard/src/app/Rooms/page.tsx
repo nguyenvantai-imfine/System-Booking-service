@@ -88,6 +88,13 @@ export default function RoomsPage() {
     text: string;
   } | null>(null);
 
+  const ALLOWED_STATUS_TRANSITIONS: Record<TrangThaiPhong, TrangThaiPhong[]> = {
+    AVAILABLE: ["AVAILABLE", "OCCUPIED", "MAINTENANCE", "INACTIVE"],
+    OCCUPIED: ["OCCUPIED", "AVAILABLE"],
+    MAINTENANCE: ["MAINTENANCE", "AVAILABLE", "INACTIVE"],
+    INACTIVE: ["INACTIVE", "AVAILABLE"],
+  };
+
   // Modal tạo hàng loạt phòng (Batch Create)
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -100,8 +107,8 @@ export default function RoomsPage() {
     from_number: number;
     to_number: number;
   }>({
-    hotel_id: 1,
-    type_id: 1,
+    hotel_id: 0,
+    type_id: 0,
     prefix: "P.",
     tang: 1,
     from_number: 101,
@@ -111,7 +118,7 @@ export default function RoomsPage() {
   // Modal tạo loại phòng mới (Create Room Type)
   const [isTypeModalOpen, setIsTypeModalOpen] = useState(false);
   const [newTypeForm, setNewTypeForm] = useState<CreateLoaiPhongInput & { hotel_id: number }>({
-    hotel_id: 1,
+    hotel_id: 0,
     ten_loai_phong: "",
     mo_ta: "",
     suc_chua_nguoi_lon: 2,
@@ -266,6 +273,9 @@ export default function RoomsPage() {
         const merged = results.flatMap((r) => (Array.isArray(r.items) ? r.items : []));
         const calcTotalPages = Math.max(1, Math.ceil(merged.length / pageSize));
         const safePage = Math.min(page, calcTotalPages);
+        if (safePage !== page) {
+          setPage(safePage);
+        }
         const start = (safePage - 1) * pageSize;
         setRooms(merged.slice(start, start + pageSize));
         setTotal(merged.length);
@@ -320,20 +330,21 @@ export default function RoomsPage() {
     }
   };
 
-  // Thao tác xóa phòng
+  // Thao tác ngừng khai thác phòng (chuyển INACTIVE)
   const handleDeleteRoom = async (room: PhongItem) => {
-    if (!confirm(`Bạn có chắc muốn xóa phòng "${room.so_phong}"?`)) return;
+    if (room.trang_thai === "OCCUPIED" || room.trang_thai === "INACTIVE") return;
+    if (!confirm(`Bạn có chắc muốn ngừng khai thác phòng "${room.so_phong}" (chuyển sang INACTIVE)?`)) return;
     try {
       await apiClient.deleteRoom(room.id_phong);
       setToastMessage({
         type: "success",
-        text: `Đã xóa phòng "${room.so_phong}" thành công.`,
+        text: `Đã chuyển phòng "${room.so_phong}" sang trạng thái Ngừng khai thác (INACTIVE).`,
       });
       fetchRooms();
     } catch (err: any) {
       setToastMessage({
         type: "error",
-        text: getApiErrorMessage(err, "Xóa phòng thất bại."),
+        text: getApiErrorMessage(err, "Ngừng khai thác phòng thất bại."),
       });
     }
   };
@@ -379,6 +390,12 @@ export default function RoomsPage() {
   const handleCreateRoomType = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (!newTypeForm.hotel_id || hotels.length === 0) {
+      const msg = "Bạn chưa có khách sạn nào để tạo hạng phòng. Vui lòng tạo khách sạn trước.";
+      setFormError(msg);
+      setToastMessage({ type: "error", text: msg });
+      return;
+    }
     setIsSubmitting(true);
     try {
       await apiClient.createRoomType(newTypeForm.hotel_id, {
@@ -387,12 +404,21 @@ export default function RoomsPage() {
         suc_chua_nguoi_lon: Number(newTypeForm.suc_chua_nguoi_lon),
         suc_chua_tre_em: Number(newTypeForm.suc_chua_tre_em),
         gia_co_ban_mot_dem: Number(newTypeForm.gia_co_ban_mot_dem),
-        dien_tich_m2: Number(newTypeForm.dien_tich_m2),
+        dien_tich_m2: newTypeForm.dien_tich_m2 ? Number(newTypeForm.dien_tich_m2) : undefined,
       });
       setToastMessage({
         type: "success",
         text: `Đã tạo hạng phòng "${newTypeForm.ten_loai_phong}" thành công!`,
       });
+      setNewTypeForm((prev) => ({
+        ...prev,
+        ten_loai_phong: "",
+        mo_ta: "",
+        suc_chua_nguoi_lon: 2,
+        suc_chua_tre_em: 1,
+        gia_co_ban_mot_dem: 1000000,
+        dien_tich_m2: 30,
+      }));
       setIsTypeModalOpen(false);
       setRoomTypesRefreshKey((current) => current + 1);
     } catch (err: any) {
@@ -595,11 +621,15 @@ export default function RoomsPage() {
                 className="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label="Tất cả Hạng phòng"
               >
                 <option value="all">Tất cả Hạng phòng</option>
-                {roomTypes.map((rt) => (
-                  <option key={rt.id_loai_phong} value={rt.id_loai_phong}>
-                    {rt.ten_loai_phong}
-                  </option>
-                ))}
+                {roomTypes
+                  .filter((rt) => hotelFilter === "all" || String(rt.id_khach_san) === hotelFilter)
+                  .map((rt) => (
+                    <option key={rt.id_loai_phong} value={rt.id_loai_phong}>
+                      {hotelFilter === "all"
+                        ? `${rt.ten_loai_phong} (${getHotelName(rt.id_khach_san)})`
+                        : rt.ten_loai_phong}
+                    </option>
+                  ))}
               </select>
             </div>
 
@@ -781,7 +811,7 @@ export default function RoomsPage() {
                             <span className="font-bold text-slate-900">
                               {room.so_phong}
                             </span>
-                            {room.tang && (
+                            {room.tang != null && (
                               <span className="ml-1.5 text-xs text-slate-400">
                                 (Tầng {room.tang})
                               </span>
@@ -812,10 +842,10 @@ export default function RoomsPage() {
                           }
                           className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white" aria-label={`Trạng thái phòng ${room.so_phong}`}
                         >
-                          <option value="AVAILABLE">Trống</option>
-                          <option value="OCCUPIED">Đang ở</option>
-                          <option value="MAINTENANCE">Bảo trì</option>
-                          <option value="INACTIVE">Tạm ngưng</option>
+                          <option value="AVAILABLE" disabled={!ALLOWED_STATUS_TRANSITIONS[room.trang_thai]?.includes("AVAILABLE")}>Trống</option>
+                          <option value="OCCUPIED" disabled={!ALLOWED_STATUS_TRANSITIONS[room.trang_thai]?.includes("OCCUPIED")}>Đang ở</option>
+                          <option value="MAINTENANCE" disabled={!ALLOWED_STATUS_TRANSITIONS[room.trang_thai]?.includes("MAINTENANCE")}>Bảo trì</option>
+                          <option value="INACTIVE" disabled={!ALLOWED_STATUS_TRANSITIONS[room.trang_thai]?.includes("INACTIVE")}>Tạm ngưng</option>
                         </select>
                       </td>
 
@@ -824,8 +854,15 @@ export default function RoomsPage() {
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => handleDeleteRoom(room)}
-                            title="Xóa phòng"
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" aria-label="Xóa phòng"
+                            disabled={room.trang_thai === "OCCUPIED" || room.trang_thai === "INACTIVE"}
+                            title={
+                              room.trang_thai === "OCCUPIED"
+                                ? "Không thể ngừng khai thác phòng đang có khách"
+                                : room.trang_thai === "INACTIVE"
+                                  ? "Phòng đã ở trạng thái ngừng khai thác"
+                                  : "Ngừng khai thác phòng (INACTIVE)"
+                            }
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition disabled:opacity-30 disabled:cursor-not-allowed" aria-label="Ngừng khai thác phòng"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1125,11 +1162,11 @@ export default function RoomsPage() {
                   <input
                     type="number"
                     min={10}
-                    value={newTypeForm.dien_tich_m2 || 30}
+                    value={newTypeForm.dien_tich_m2 ?? ""}
                     onChange={(e) =>
                       setNewTypeForm({
                         ...newTypeForm,
-                        dien_tich_m2: Number(e.target.value),
+                        dien_tich_m2: e.target.value === "" ? undefined : Number(e.target.value),
                       })
                     }
                     placeholder="35"

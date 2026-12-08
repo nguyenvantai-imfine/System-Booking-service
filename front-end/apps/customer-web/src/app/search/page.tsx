@@ -34,6 +34,8 @@ function SearchContent() {
   const totalGuests = adults + children;
 
   const [hotels, setHotels] = useState<EnrichedHotel[]>([]);
+  const [availabilityByHotel, setAvailabilityByHotel] = useState<Record<number, number>>({});
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -73,14 +75,41 @@ function SearchContent() {
 
       const enriched = await enrichHotels(rawItems);
       setHotels(enriched);
+
+      // Kiểm tra phòng trống thực tế nếu người dùng đã chọn khoảng ngày hợp lệ
+      if (checkIn && checkOut && checkOut > checkIn && enriched.length > 0) {
+        const availEntries = await Promise.all(
+          enriched.map(async (h) => {
+            try {
+              const avail = await apiClient.getAvailableRooms({
+                hotel_id: h.id_khach_san,
+                check_in: checkIn,
+                check_out: checkOut,
+                num_guests: totalGuests > 0 ? totalGuests : undefined,
+              });
+              return [h.id_khach_san, Array.isArray(avail) ? avail.length : 0] as const;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        const map: Record<number, number> = {};
+        availEntries.forEach((entry) => {
+          if (entry) map[entry[0]] = entry[1];
+        });
+        setAvailabilityByHotel(map);
+      } else {
+        setAvailabilityByHotel({});
+      }
     } catch (err: any) {
       console.error("API search error:", err);
       setErrorMessage("Không thể kết nối đến máy chủ. Vui lòng thử lại sau.");
       setHotels([]);
+      setAvailabilityByHotel({});
     } finally {
       setIsLoading(false);
     }
-  }, [city, keyword]);
+  }, [city, keyword, checkIn, checkOut, totalGuests]);
 
   useEffect(() => {
     fetchHotels();
@@ -110,13 +139,15 @@ function SearchContent() {
     setSelectedAmenities([]);
     setOnlyFavorites(false);
     setMatchGuestCapacity(false);
+    setOnlyAvailable(false);
   };
 
   const hasActiveFilters =
     selectedPriceRange !== "all" ||
     selectedAmenities.length > 0 ||
     onlyFavorites ||
-    matchGuestCapacity;
+    matchGuestCapacity ||
+    onlyAvailable;
 
   // Client-side Filter & Sort using REAL enriched data from Hotel + Room Service
   const filteredHotels = useMemo(() => {
@@ -148,7 +179,13 @@ function SearchContent() {
 
     if (matchGuestCapacity) {
       result = result.filter(
-        (hotel) => hotel.maxGuestCapacity === 0 || hotel.maxGuestCapacity >= totalGuests,
+        (hotel) => hotel.maxGuestCapacity >= totalGuests,
+      );
+    }
+
+    if (onlyAvailable && checkIn && checkOut && checkOut > checkIn) {
+      result = result.filter(
+        (hotel) => (availabilityByHotel[hotel.id_khach_san] ?? 0) >= Math.max(1, rooms || 1),
       );
     }
 
@@ -175,6 +212,11 @@ function SearchContent() {
     selectedAmenities,
     onlyFavorites,
     matchGuestCapacity,
+    onlyAvailable,
+    availabilityByHotel,
+    checkIn,
+    checkOut,
+    rooms,
     favoriteIds,
     totalGuests,
     sortBy,
@@ -248,6 +290,21 @@ function SearchContent() {
                   className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
                 />
               </label>
+
+              {checkIn && checkOut && checkOut > checkIn && (
+                <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50/60 cursor-pointer select-none transition-colors">
+                  <span className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                    <Check className="w-4 h-4 text-emerald-600" />
+                    Chỉ hiện còn phòng ({rooms} phòng)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={onlyAvailable}
+                    onChange={(e) => setOnlyAvailable(e.target.checked)}
+                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
+                  />
+                </label>
+              )}
             </div>
 
             {/* Price Range Filter */}
@@ -423,6 +480,12 @@ function SearchContent() {
                   checkOut={checkOut}
                   adults={adults}
                   childrenCount={children}
+                  rooms={rooms}
+                  availableRoomCount={
+                    Object.prototype.hasOwnProperty.call(availabilityByHotel, hotel.id_khach_san)
+                      ? availabilityByHotel[hotel.id_khach_san]
+                      : null
+                  }
                   onFavoriteChange={() => setFavoriteIds(getFavoriteHotelIds())}
                 />
               ))}

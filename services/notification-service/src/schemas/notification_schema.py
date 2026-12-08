@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 import re
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 class SendNotificationRequest(BaseModel):
     loai_thong_bao: str # BOOKING_CONFIRMED, PAYMENT_SUCCESS, BOOKING_CANCELLED, SYSTEM
@@ -44,6 +44,13 @@ class ThongBaoResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+    @field_serializer("ngay_tao", "ngay_gui")
+    def serialize_utc_datetime(self, value: Optional[datetime]) -> Optional[str]:
+        if value is None:
+            return None
+        dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        return dt.isoformat().replace("+00:00", "Z")
 
 class PaginatedNotifications(BaseModel):
     items: List[ThongBaoResponse]

@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import re
@@ -61,9 +62,18 @@ async def correlation_id_middleware(request: Request, call_next):
     print(f"[CORRELATION_ID: {cid}] {request.method} {request.url.path} -> {response.status_code} ({elapsed_ms:.2f}ms)")
     return response
 
+INTERNAL_ONLY_PATHS = {
+    "api/v1/notifications/internal-send",
+    "api/v1/bookings/booked-room-ids",
+    "api/v1/bookings/release-expired",
+}
+
 # Bản đồ định tuyến theo tiền tố URL
 def resolve_target_url(full_path: str) -> str:
     path = full_path.lstrip("/")
+    normalized = path.rstrip("/").lower()
+    if normalized in INTERNAL_ONLY_PATHS:
+        return None
     parts = path.split("/")
 
     # path dạng: api/v1/<service>/...
@@ -74,7 +84,7 @@ def resolve_target_url(full_path: str) -> str:
         if parts[2].lower() == "room-types":
             return f"{settings.ROOM_SERVICE_URL}/{path}"
 
-        if re.match(r"^api/v1/hotels/\d+/(rooms|room-types)", path, re.IGNORECASE):
+        if re.match(r"^api/v1/hotels/\d+/(rooms|room-types)(/|$)", path, re.IGNORECASE):
             return f"{settings.ROOM_SERVICE_URL}/{path}"
 
         service = parts[2].lower()
@@ -96,6 +106,17 @@ def resolve_target_url(full_path: str) -> str:
 HOP_BY_HOP_HEADERS = {
     "host", "content-length", "transfer-encoding", "connection",
     "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "upgrade"
+}
+
+STRIPPED_REQUEST_HEADERS = HOP_BY_HOP_HEADERS | {
+    "x-internal-secret",
+    "x-internal-service-secret",
+    "x-correlation-id",
+}
+
+STRIPPED_RESPONSE_HEADERS = HOP_BY_HOP_HEADERS | {
+    "content-encoding",
+    "x-correlation-id",
 }
 
 @app.api_route(
@@ -123,7 +144,7 @@ async def proxy_api_v1(request: Request, path: str):
     # Lọc header và đảm bảo chuyển tiếp đầy đủ X-Correlation-ID, Authorization, X-Idempotency-Key...
     forward_headers = {
         k: v for k, v in request.headers.items()
-        if k.lower() not in HOP_BY_HOP_HEADERS
+        if k.lower() not in STRIPPED_REQUEST_HEADERS
     }
     forward_headers["X-Correlation-ID"] = cid
 
@@ -139,7 +160,8 @@ async def proxy_api_v1(request: Request, path: str):
 
         response_headers = {
             k: v for k, v in resp.headers.items()
-            if k.lower() not in HOP_BY_HOP_HEADERS
+            if k.lower() not in STRIPPED_RESPONSE_HEADERS
+            and not k.lower().startswith("access-control-")
         }
         response_headers["X-Correlation-ID"] = cid
 
@@ -193,19 +215,20 @@ async def gateway_health():
         "notification-service": settings.NOTIFICATION_SERVICE_URL,
     }
 
-    health_report = {}
-    for name, base_url in services.items():
+    async def probe(name: str, base_url: str):
         try:
             r = await http_client.get(f"{base_url}/health", timeout=2.0)
             if r.status_code == 200:
-                health_report[name] = "UP"
-            elif r.status_code == 404:
+                return name, "UP"
+            if r.status_code == 404:
                 r2 = await http_client.get(f"{base_url}/", timeout=2.0)
-                health_report[name] = "UP" if r2.status_code == 200 else f"STATUS_{r.status_code}"
-            else:
-                health_report[name] = f"STATUS_{r.status_code}"
+                return name, ("UP" if r2.status_code == 200 else f"STATUS_{r.status_code}")
+            return name, f"STATUS_{r.status_code}"
         except Exception:
-            health_report[name] = "DOWN"
+            return name, "DOWN"
+
+    results = await asyncio.gather(*(probe(name, base_url) for name, base_url in services.items()))
+    health_report = dict(results)
 
     return JSONResponse(status_code=200 if all(value == "UP" for value in health_report.values()) else 503, content={
         "gateway": "UP",

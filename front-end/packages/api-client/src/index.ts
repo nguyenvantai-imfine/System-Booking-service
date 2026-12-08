@@ -66,6 +66,9 @@ export interface ApiClientConfig {
   notificationServiceUrl?: string;
   gatewayUrl?: string;
   getAuthToken?: () => string | null | Promise<string | null>;
+  getRefreshToken?: () => string | null | Promise<string | null>;
+  onTokensRefreshed?: (tokens: TokenResponse) => void;
+  onUnauthorized?: () => void;
 }
 
 export class ApiError extends Error {
@@ -89,6 +92,10 @@ export class ApiClient {
   private notificationServiceUrl: string;
   private gatewayUrl?: string;
   private getAuthToken?: () => string | null | Promise<string | null>;
+  private getRefreshToken?: () => string | null | Promise<string | null>;
+  private onTokensRefreshed?: (tokens: TokenResponse) => void;
+  private onUnauthorized?: () => void;
+  private refreshPromise: Promise<string | null> | null = null;
 
   constructor(config: ApiClientConfig) {
     this.gatewayUrl = config.gatewayUrl?.replace(/\/$/, "");
@@ -101,12 +108,47 @@ export class ApiClient {
     this.paymentServiceUrl = (config.paymentServiceUrl || defaultUrl).replace(/\/$/, "");
     this.notificationServiceUrl = (config.notificationServiceUrl || defaultUrl).replace(/\/$/, "");
     this.getAuthToken = config.getAuthToken;
+    this.getRefreshToken = config.getRefreshToken;
+    this.onTokensRefreshed = config.onTokensRefreshed;
+    this.onUnauthorized = config.onUnauthorized;
+  }
+
+  private async tryRefreshAccessToken(): Promise<string | null> {
+    if (!this.getRefreshToken) return null;
+    if (this.refreshPromise) return this.refreshPromise;
+
+    this.refreshPromise = (async () => {
+      try {
+        const storedRefresh = await this.getRefreshToken!();
+        if (!storedRefresh) return null;
+        const base = this.gatewayUrl || this.userServiceUrl || this.baseUrl;
+        const res = await fetch(`${base}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: storedRefresh }),
+        });
+        if (!res.ok) return null;
+        const tokens = (await res.json()) as TokenResponse;
+        if (tokens?.access_token) {
+          this.onTokensRefreshed?.(tokens);
+          return tokens.access_token;
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        this.refreshPromise = null;
+      }
+    })();
+
+    return this.refreshPromise;
   }
 
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
-    customBaseUrl?: string
+    customBaseUrl?: string,
+    retried = false
   ): Promise<T> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -125,6 +167,20 @@ export class ApiClient {
       ...options,
       headers,
     });
+
+    if (response.status === 401 && !retried && !endpoint.startsWith("/auth/")) {
+      const refreshedToken = await this.tryRefreshAccessToken();
+      if (refreshedToken) {
+        const retryHeaders: Record<string, string> = {
+          ...(options.headers as Record<string, string>),
+          Authorization: `Bearer ${refreshedToken}`,
+        };
+        return this.request<T>(endpoint, { ...options, headers: retryHeaders }, customBaseUrl, true);
+      }
+      if (token || this.getRefreshToken) {
+        this.onUnauthorized?.();
+      }
+    }
 
     if (!response.ok) {
       let errorBody: unknown;
@@ -604,6 +660,17 @@ export class ApiClient {
     );
   }
 
+  public async updateBookingStatus(
+    idOrCode: string | number,
+    data: { trang_thai: TrangThaiBooking; ly_do?: string }
+  ): Promise<DatPhongItem> {
+    return this.request<DatPhongItem>(
+      `/bookings/${idOrCode}/status`,
+      { method: "PATCH", body: JSON.stringify(data) },
+      this.bookingServiceUrl
+    );
+  }
+
   // ============================================================================
   // PAYMENT SERVICE METHODS (Microservice Payment API)
   // ============================================================================
@@ -628,6 +695,20 @@ export class ApiClient {
     return this.request<PaymentStats>(
       "/payments/stats",
       { method: "GET" },
+      this.paymentServiceUrl
+    );
+  }
+
+  public async refundPayment(
+    idOrBooking: string | number,
+    lyDo?: string
+  ): Promise<PaymentResponse> {
+    return this.request<PaymentResponse>(
+      `/payments/${idOrBooking}/refund`,
+      {
+        method: "POST",
+        body: JSON.stringify({ ly_do: lyDo || "Hoàn tiền từ Admin Dashboard" }),
+      },
       this.paymentServiceUrl
     );
   }

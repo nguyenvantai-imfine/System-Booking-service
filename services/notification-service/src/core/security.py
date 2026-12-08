@@ -1,6 +1,7 @@
+import ipaddress
 import secrets
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 
@@ -18,9 +19,9 @@ def _candidate_jwt_secrets() -> list[str]:
     return [configured] if configured else []
 
 
-def get_current_user_id(
+def get_current_user_identity(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> int:
+) -> tuple[int, str]:
     secrets = _candidate_jwt_secrets()
     if not secrets:
         raise HTTPException(
@@ -48,10 +49,18 @@ def get_current_user_id(
             user_id = int(payload["sub"])
             if user_id <= 0:
                 raise unauthorized
-            return user_id
+            role = str(payload.get("role", "CUSTOMER")).upper()
+            return user_id, role
         except (jwt.PyJWTError, KeyError, TypeError, ValueError) as exc:
             last_exc = exc
     raise unauthorized from last_exc
+
+
+def get_current_user_id(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> int:
+    user_id, _ = get_current_user_identity(credentials)
+    return user_id
 
 
 def require_admin(
@@ -103,7 +112,30 @@ def require_admin(
     ) from last_exc
 
 
+def _is_trusted_internal_host(client_host: str | None) -> bool:
+    if not client_host or client_host == "testclient":
+        return True
+    raw_cidrs = settings.TRUSTED_INTERNAL_CIDRS.strip()
+    if not raw_cidrs:
+        return True
+    try:
+        ip = ipaddress.ip_address(client_host)
+    except ValueError:
+        return False
+    for entry in raw_cidrs.split(","):
+        cidr = entry.strip()
+        if not cidr:
+            continue
+        try:
+            if ip in ipaddress.ip_network(cidr, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def require_internal_service(
+    request: Request,
     x_internal_secret: str | None = Header(
         default=None,
         alias="X-Internal-Secret",
@@ -118,4 +150,10 @@ def require_internal_service(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Dịch vụ nội bộ chưa được xác thực.",
+        )
+    client_host = request.client.host if request.client else None
+    if not _is_trusted_internal_host(client_host):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Nguồn gọi nội bộ không nằm trong dải mạng tin cậy.",
         )

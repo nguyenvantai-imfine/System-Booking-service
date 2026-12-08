@@ -30,6 +30,8 @@ interface HotelCardProps {
   checkOut?: string;
   adults?: number;
   childrenCount?: number;
+  rooms?: number;
+  availableRoomCount?: number | null;
   onFavoriteChange?: () => void;
 }
 
@@ -39,6 +41,8 @@ export function HotelCard({
   checkOut,
   adults,
   childrenCount,
+  rooms,
+  availableRoomCount,
   onFavoriteChange,
 }: HotelCardProps) {
   const [isFavorite, setIsFavorite] = useState(false);
@@ -60,6 +64,7 @@ export function HotelCard({
   if (checkOut) query.set("check_out", checkOut);
   if (adults && adults > 0) query.set("adults", String(adults));
   if (childrenCount && childrenCount > 0) query.set("children", String(childrenCount));
+  if (rooms && rooms > 0) query.set("rooms", String(rooms));
   const detailUrl = `/hotels/${hotel.id_khach_san}${query.toString() ? `?${query.toString()}` : ""}`;
 
   const handleToggleFavorite = (e: React.MouseEvent) => {
@@ -83,6 +88,17 @@ export function HotelCard({
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           loading="lazy"
         />
+        {typeof availableRoomCount === "number" && (
+          <span
+            className={`absolute bottom-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm backdrop-blur-xs ${
+              availableRoomCount > 0
+                ? "bg-emerald-600/90 text-white"
+                : "bg-rose-600/90 text-white"
+            }`}
+          >
+            {availableRoomCount > 0 ? `Còn ${availableRoomCount} phòng trống` : "Hết phòng ngày này"}
+          </span>
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/15" />
 
         {/* City badge */}

@@ -4,7 +4,7 @@ import React, { useEffect, useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient } from "@/lib/api";
-import { formatVND, formatDate, calculateNights } from "@/lib/utils";
+import { formatVND, formatDate, calculateNights, parseUtcDate } from "@/lib/utils";
 import type { DatPhongItem, TrangThaiBooking } from "@repo/types";
 import {
   Ticket,
@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 
 export default function MyBookingsPage() {
-  const { isAuthenticated, openAuthModal } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, openAuthModal } = useAuth();
   const [bookings, setBookings] = useState<DatPhongItem[]>([]);
   const [hotelNames, setHotelNames] = useState<Record<number, string>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -68,7 +68,9 @@ export default function MyBookingsPage() {
       }
     } catch (err: any) {
       console.error("Fetch my bookings error:", err);
-      setErrorMessage("Không thể kết nối đến máy chủ. Vui lòng thử lại sau.");
+      setErrorMessage(
+        err?.message || "Không thể kết nối đến máy chủ. Vui lòng thử lại sau.",
+      );
       setBookings([]);
     } finally {
       setIsLoading(false);
@@ -76,12 +78,13 @@ export default function MyBookingsPage() {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
     if (isAuthenticated) {
       fetchBookings();
     } else {
       setIsLoading(false);
     }
-  }, [isAuthenticated, fetchBookings]);
+  }, [authLoading, isAuthenticated, fetchBookings]);
 
   const handleConfirmCancel = async () => {
     if (!cancelTarget) return;
@@ -173,6 +176,14 @@ export default function MyBookingsPage() {
         );
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-20 text-center">
+        <div className="inline-block w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
@@ -271,6 +282,7 @@ export default function MyBookingsPage() {
             { id: "PENDING_PAYMENT", label: "Chờ thanh toán" },
             { id: "CANCELLED", label: "Đã hủy" },
             { id: "COMPLETED", label: "Hoàn thành" },
+            { id: "REFUNDED", label: "Đã hoàn tiền" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -314,7 +326,7 @@ export default function MyBookingsPage() {
             <AlertCircle className="w-8 h-8" />
           </div>
           <h3 className="text-lg font-bold text-slate-900">
-            Không thể kết nối đến máy chủ
+            Không thể tải danh sách đơn đặt phòng
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">{errorMessage}</p>
           <button
@@ -354,6 +366,10 @@ export default function MyBookingsPage() {
             const hotelName = hotelNames[bk.id_khach_san] || `Khách sạn #${bk.id_khach_san}`;
             const canCancel =
               bk.trang_thai === "PENDING_PAYMENT" || bk.trang_thai === "CONFIRMED";
+            const holdDeadline = parseUtcDate(bk.han_giu_cho);
+            const canResumePayment =
+              bk.trang_thai === "PENDING_PAYMENT" &&
+              (!holdDeadline || holdDeadline.getTime() > Date.now());
 
             return (
               <div
@@ -422,15 +438,15 @@ export default function MyBookingsPage() {
                     </div>
 
                     {/* Hold deadline for PENDING_PAYMENT */}
-                    {bk.trang_thai === "PENDING_PAYMENT" && bk.han_giu_cho && (
+                    {bk.trang_thai === "PENDING_PAYMENT" && holdDeadline && (
                       <p className="text-xs text-amber-700 font-semibold flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 shrink-0" />
                         Giữ chỗ đến:{" "}
-                        {new Date(bk.han_giu_cho).toLocaleTimeString("vi-VN", {
+                        {holdDeadline.toLocaleTimeString("vi-VN", {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}{" "}
-                        ({formatDate(bk.han_giu_cho)})
+                        ({holdDeadline.toLocaleDateString("vi-VN")})
                       </p>
                     )}
 
@@ -459,12 +475,24 @@ export default function MyBookingsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 w-full md:w-auto md:justify-end">
+                      {canResumePayment && (
+                        <Link
+                          href={`/booking/checkout?resume_code=${encodeURIComponent(bk.ma_booking)}`}
+                          className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors"
+                        >
+                          Thanh toán ngay
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      )}
+
                       <Link
                         href={`/booking/success/${bk.ma_booking}`}
                         className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
-                        {bk.trang_thai === "CONFIRMED" ? "Xem vé & QR" : "Chi tiết đơn"}
+                        {bk.trang_thai === "CONFIRMED" || bk.trang_thai === "COMPLETED"
+                          ? "Xem vé & QR"
+                          : "Chi tiết đơn"}
                       </Link>
 
                       {canCancel && (

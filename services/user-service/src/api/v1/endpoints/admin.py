@@ -69,7 +69,12 @@ def change_user_status(
     admin_user: TaiKhoanModel = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return UserService.change_user_status(db, user_id, body.trang_thai)
+    return UserService.change_user_status(
+        db,
+        user_id,
+        body.trang_thai,
+        current_admin_id=admin_user.id_tai_khoan,
+    )
 
 @router.get(
     "/users/{user_id}",

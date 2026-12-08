@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 export default function ProfilePage() {
-  const { isAuthenticated, openAuthModal, refreshUser } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, openAuthModal, refreshUser } = useAuth();
   const [account, setAccount] = useState<TaiKhoanResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -44,12 +44,14 @@ export default function ProfilePage() {
       const me = await apiClient.getMe();
       setAccount(me);
       const p = me.profile || me.nguoi_dung;
+      const rawGender = (p?.gioi_tinh || "").trim();
+      const normalizedGender = rawGender.toLowerCase() === "nu" ? "Nữ" : rawGender;
       setForm({
         ho: p?.ho || "",
         ten: p?.ten || "",
         sdt: me.sdt || "",
         ngay_sinh: p?.ngay_sinh ? String(p.ngay_sinh).slice(0, 10) : "",
-        gioi_tinh: p?.gioi_tinh || "",
+        gioi_tinh: normalizedGender,
         dia_chi: p?.dia_chi || "",
         cccd: p?.cccd || "",
       });
@@ -64,12 +66,13 @@ export default function ProfilePage() {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
     if (isAuthenticated) {
       loadProfile();
     } else {
       setIsLoading(false);
     }
-  }, [isAuthenticated, loadProfile]);
+  }, [authLoading, isAuthenticated, loadProfile]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,13 +80,13 @@ export default function ProfilePage() {
     setFeedback(null);
     try {
       const updated = await apiClient.updateProfile({
-        ho: form.ho.trim() || undefined,
-        ten: form.ten.trim() || undefined,
-        sdt: form.sdt.trim() || undefined,
-        ngay_sinh: form.ngay_sinh || undefined,
-        gioi_tinh: form.gioi_tinh || undefined,
-        dia_chi: form.dia_chi.trim() || undefined,
-        cccd: form.cccd.trim() || undefined,
+        ho: form.ho.trim() || null,
+        ten: form.ten.trim() || null,
+        sdt: form.sdt.trim() || null,
+        ngay_sinh: form.ngay_sinh || null,
+        gioi_tinh: form.gioi_tinh || null,
+        dia_chi: form.dia_chi.trim() || null,
+        cccd: form.cccd.trim() || null,
       });
       setAccount(updated);
       await refreshUser();
@@ -100,6 +103,14 @@ export default function ProfilePage() {
       setIsSaving(false);
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-20 text-center">
+        <div className="inline-block w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (

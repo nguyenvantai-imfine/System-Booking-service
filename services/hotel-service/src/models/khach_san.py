@@ -64,3 +64,11 @@ class KhachSanModel(Base):
     thong_tin = relationship("ThongTinKhachSanModel", back_populates="khach_san", cascade="all, delete-orphan")
     quy_tac = relationship("QuyTacKhachSanModel", back_populates="khach_san", cascade="all, delete-orphan")
     danh_muc_tien_ich = relationship("DanhMucTienIchModel", back_populates="khach_san", cascade="all, delete-orphan")
+
+    @property
+    def anh_dai_dien(self):
+        images = self.hinh_anh or []
+        for img in images:
+            if img.la_anh_chinh and img.duong_dan_anh:
+                return img.duong_dan_anh
+        return images[0].duong_dan_anh if images and images[0].duong_dan_anh else None

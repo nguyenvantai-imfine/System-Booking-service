@@ -31,9 +31,11 @@ def render_booking_confirmed_email(data: Dict[str, Any]) -> tuple[str, str, str]
     dia_chi = data.get("dia_chi", "Việt Nam")
     ngay_nhan = data.get("ngay_nhan_phong", "---")
     ngay_tra = data.get("ngay_tra_phong", "---")
-    tong_tien = data.get("tong_tien", 0)
+    tong_tien = data.get("tong_tien")
+    if tong_tien is None:
+        tong_tien = data.get("so_tien", 0)
     formatted_price = format_price(tong_tien)
-    phong_list = data.get("danh_sach_phong", [])
+    phong_list = data.get("danh_sach_phong") or []
     if isinstance(phong_list, str):
         try:
             phong_list = json.loads(phong_list)
@@ -257,7 +259,10 @@ def render_otp_email(data: Dict[str, Any]) -> tuple[str, str, str]:
     Trả về: (subject, html_content, text_content)
     """
     otp_code = str(data.get("otp_code", "------"))
-    expires_in = data.get("expires_in_seconds", 180)
+    try:
+        expires_in = int(data.get("expires_in_seconds") or 180)
+    except (TypeError, ValueError):
+        expires_in = 180
     minutes = max(1, expires_in // 60)
     ma_txn = data.get("ma_giao_dich_gateway", "")
     ma_booking = data.get("ma_booking", "")
@@ -355,5 +360,87 @@ LƯU Ý BẢO MẬT:
 - Tuyệt đối không chia sẻ mã này cho bất kỳ ai.
 - Nếu không phải bạn yêu cầu, vui lòng liên hệ hotline 1900 8888 ngay lập tức.
 © 2026 Hotel Booking Service System.
+"""
+    return subject, html_content, text_content
+
+
+def render_payment_success_email(data: Dict[str, Any]) -> tuple[str, str, str]:
+    """
+    Render template email cho sự kiện: Thanh toán giao dịch thành công (PAYMENT_SUCCESS).
+    Sử dụng đúng trường so_tien / phuong_thuc / ma_giao_dich_gateway.
+    """
+    ma_booking = data.get("ma_booking") or "BK-UNKNOWN"
+    ten_khach = data.get("ten_khach") or "Quý khách"
+    phuong_thuc = data.get("phuong_thuc") or "Cổng thanh toán"
+    ma_giao_dich = data.get("ma_giao_dich_gateway") or "---"
+    amount_val = data.get("so_tien")
+    if amount_val is None:
+        amount_val = data.get("tong_tien", 0)
+    formatted_price = format_price(amount_val)
+
+    subject = f"💳 Xác nhận thanh toán thành công #{ma_booking} ({formatted_price})"
+
+    html_content = f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{escape_html(subject)}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f7fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #2d3748;">
+    <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f7fafc; padding: 30px 15px;">
+        <tr>
+            <td align="center">
+                <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 600px; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0;">
+                    <tr>
+                        <td style="background: linear-gradient(135deg, #065f46 0%, #10b981 100%); padding: 30px; text-align: center; color: #ffffff;">
+                            <div style="font-size: 24px; font-weight: 800;">✔ THANH TOÁN THÀNH CÔNG</div>
+                            <div style="font-size: 14px; opacity: 0.92; margin-top: 4px;">Biên lai xác nhận giao dịch trực tuyến</div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 30px; font-size: 14px; line-height: 1.6;">
+                            Xin chào <strong>{escape_html(ten_khach)}</strong>,<br><br>
+                            Chúng tôi đã nhận được khoản thanh toán của bạn cho đơn đặt phòng <strong>#{escape_html(ma_booking)}</strong>.
+                            <table width="100%" border="0" cellspacing="0" cellpadding="8" style="margin: 20px 0; background-color: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;">
+                                <tr>
+                                    <td style="color: #64748b;">Mã đặt phòng:</td>
+                                    <td style="text-align: right; font-weight: 700; color: #0f172a;">{escape_html(ma_booking)}</td>
+                                </tr>
+                                <tr>
+                                    <td style="color: #64748b;">Mã giao dịch:</td>
+                                    <td style="text-align: right; font-family: monospace; font-weight: 600; color: #2563eb;">{escape_html(ma_giao_dich)}</td>
+                                </tr>
+                                <tr>
+                                    <td style="color: #64748b;">Phương thức:</td>
+                                    <td style="text-align: right; font-weight: 600; color: #0f172a;">{escape_html(phuong_thuc)}</td>
+                                </tr>
+                                <tr>
+                                    <td style="color: #64748b; border-top: 1px solid #e2e8f0;">Số tiền đã thanh toán:</td>
+                                    <td style="text-align: right; border-top: 1px solid #e2e8f0; font-size: 20px; font-weight: 800; color: #059669;">{formatted_price}</td>
+                                </tr>
+                            </table>
+                            Cảm ơn bạn đã sử dụng dịch vụ của LuxeStay!
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px; text-align: center; font-size: 12px; color: #94a3b8;">
+                            Hotline hỗ trợ 24/7: 1900 8888 | © 2026 Hotel Booking Service System.
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>"""
+
+    text_content = f"""
+XÁC NHẬN THANH TOÁN THÀNH CÔNG #{ma_booking}
+Khách hàng: {ten_khach}
+Mã giao dịch: {ma_giao_dich}
+Phương thức: {phuong_thuc}
+Số tiền đã thanh toán: {formatted_price}
+Hotline hỗ trợ: 1900 8888
 """
     return subject, html_content, text_content

@@ -21,6 +21,7 @@ from src.schemas.booking_schema import (
     BookingCreateRequest,
     BookingPaginatedResponse,
     BookingResponse,
+    BookingStatusUpdate,
 )
 from src.services.booking_service import BookingService
 
@@ -203,12 +204,15 @@ def confirm_booking(
     id_or_code: str,
     db: Session = Depends(get_db),
     user_payload: dict = Depends(get_current_user_or_internal_service),
+    note: Optional[str] = Query(default=None, max_length=255),
 ):
     if get_user_role(user_payload) not in ("ADMIN", "SERVICE"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admin or internal services may confirm bookings.")
+    resolved_note = note if isinstance(note, str) else None
     return BookingService.confirm_booking(
         db=db,
         id_or_code=id_or_code,
+        note=resolved_note,
     )
 
 
@@ -241,9 +245,42 @@ def cancel_booking(
                 detail="Ban khong co quyen huy don dat phong nay.",
             )
 
+        if booking.trang_thai == "CONFIRMED" and booking.ngay_nhan_phong <= date.today():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Khong the tu huy don da xac nhan vao hoac sau ngay nhan phong. Vui long lien he ho tro.",
+            )
+
     return BookingService.cancel_booking(
         db=db,
         id_or_code=id_or_code,
+    )
+
+
+# =========================================================
+# 7.5. CAP NHAT TRANG THAI BOOKING (ADMIN: COMPLETED / REFUNDED)
+# =========================================================
+
+@router.patch(
+    "/{id_or_code}/status",
+    response_model=BookingResponse,
+)
+def update_booking_status(
+    id_or_code: str,
+    payload: BookingStatusUpdate,
+    db: Session = Depends(get_db),
+    user_payload: dict = Depends(get_current_user_payload),
+):
+    if get_user_role(user_payload) != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chi Quan tri vien (Admin) moi duoc cap nhat trang thai don dat phong.",
+        )
+    return BookingService.update_booking_status(
+        db=db,
+        id_or_code=id_or_code,
+        new_status=payload.trang_thai,
+        reason=payload.ly_do,
     )
 
 

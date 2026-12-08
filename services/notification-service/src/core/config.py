@@ -1,10 +1,9 @@
 import os
-import os
 import urllib.parse
 from pathlib import Path
-from typing import List, Union
+from typing import Annotated, List, Union
 from pydantic import AliasChoices, Field, field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, NoDecode
 
 
 def _resolve_env_file() -> str:
@@ -24,7 +23,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
 
     # Cấu hình CORS
-    CORS_ORIGINS: List[str] = [
+    CORS_ORIGINS: Annotated[List[str], NoDecode] = [
         "http://localhost:3000",
         "http://localhost:3001",
         "http://127.0.0.1:3000",

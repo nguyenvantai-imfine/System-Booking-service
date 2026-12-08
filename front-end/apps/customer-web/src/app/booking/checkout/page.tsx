@@ -27,17 +27,21 @@ import {
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, isAuthenticated, openAuthModal } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading, openAuthModal } = useAuth();
 
-  const hotelId = Number(searchParams.get("hotel_id"));
-  const hotelName = searchParams.get("hotel_name") || "Khách sạn đã chọn";
-  const roomTypeId = Number(searchParams.get("room_type_id"));
-  const roomTypeName = searchParams.get("room_type_name") || "Hạng phòng đã chọn";
-  const roomId = Number(searchParams.get("room_id"));
-  const roomNumber = searchParams.get("room_number") || "—";
-  const pricePerNight = Number(searchParams.get("price_per_night"));
-  const checkIn = searchParams.get("check_in") || "";
-  const checkOut = searchParams.get("check_out") || "";
+  const resumeCode = searchParams.get("resume_code")?.trim() || "";
+  const [resumedBooking, setResumedBooking] = useState<any>(null);
+  const [resumedHotelName, setResumedHotelName] = useState<string>("");
+  const [isLoadingResume, setIsLoadingResume] = useState(Boolean(resumeCode));
+  const [resumeError, setResumeError] = useState("");
+
+  const rawHotelId = Number(searchParams.get("hotel_id"));
+  const rawRoomTypeId = Number(searchParams.get("room_type_id"));
+  const rawRoomId = Number(searchParams.get("room_id"));
+  const rawPricePerNight = Number(searchParams.get("price_per_night"));
+  const rawCheckIn = searchParams.get("check_in") || "";
+  const rawCheckOut = searchParams.get("check_out") || "";
+
   const isValidDate = (value: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const parsedDate = new Date(`${value}T00:00:00.000Z`);
@@ -46,23 +50,45 @@ function CheckoutContent() {
       parsedDate.toISOString().slice(0, 10) === value
     );
   };
-  const hasValidSelection =
-    Number.isInteger(hotelId) &&
-    hotelId > 0 &&
-    Number.isInteger(roomTypeId) &&
-    roomTypeId > 0 &&
-    Number.isInteger(roomId) &&
-    roomId > 0 &&
-    Number.isFinite(pricePerNight) &&
-    pricePerNight > 0 &&
-    isValidDate(checkIn) &&
-    isValidDate(checkOut) &&
-    checkOut > checkIn;
+
+  const hasValidQuerySelection =
+    Number.isInteger(rawHotelId) &&
+    rawHotelId > 0 &&
+    Number.isInteger(rawRoomTypeId) &&
+    rawRoomTypeId > 0 &&
+    Number.isInteger(rawRoomId) &&
+    rawRoomId > 0 &&
+    Number.isFinite(rawPricePerNight) &&
+    rawPricePerNight > 0 &&
+    isValidDate(rawCheckIn) &&
+    isValidDate(rawCheckOut) &&
+    rawCheckOut > rawCheckIn;
+
+  const hotelId = resumedBooking ? Number(resumedBooking.id_khach_san) : rawHotelId;
+  const hotelName =
+    resumedHotelName ||
+    searchParams.get("hotel_name") ||
+    (hotelId ? `Khách sạn #${hotelId}` : "Khách sạn đã chọn");
+  const firstResumedRoom = resumedBooking?.chi_tiet?.[0];
+  const roomTypeId = firstResumedRoom ? Number(firstResumedRoom.id_loai_phong) : rawRoomTypeId;
+  const roomTypeName =
+    firstResumedRoom?.ten_loai_phong || searchParams.get("room_type_name") || "Hạng phòng đã chọn";
+  const roomId = firstResumedRoom ? Number(firstResumedRoom.id_phong) : rawRoomId;
+  const roomNumber = firstResumedRoom?.so_phong || searchParams.get("room_number") || "—";
+  const pricePerNight = firstResumedRoom
+    ? Number(firstResumedRoom.gia_tai_thoi_diem_dat)
+    : rawPricePerNight;
+  const checkIn = resumedBooking?.ngay_nhan_phong || rawCheckIn;
+  const checkOut = resumedBooking?.ngay_tra_phong || rawCheckOut;
+  const hasValidSelection = Boolean(resumedBooking) || hasValidQuerySelection;
 
   const nights = hasValidSelection ? calculateNights(checkIn, checkOut) : 0;
-  const roomTotal = pricePerNight * nights;
-  const taxAndFee = Math.round(roomTotal * 0.1); // 10% VAT & Service fee
-  const finalTotal = roomTotal + taxAndFee;
+  const roomTotal =
+    resumedBooking?.tien_phong != null ? Number(resumedBooking.tien_phong) : pricePerNight * nights;
+  const taxAndFee =
+    resumedBooking?.thue_phi != null ? Number(resumedBooking.thue_phi) : Math.round(roomTotal * 0.1);
+  const finalTotal =
+    resumedBooking?.tong_tien != null ? Number(resumedBooking.tong_tien) : roomTotal + taxAndFee;
 
   // Guest Information Form
   const [guestName, setGuestName] = useState(user?.ho_ten || "");
@@ -76,13 +102,83 @@ function CheckoutContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  // Persisted booking & payment states so retries never double-book or hit 409 lockout
+  const [pendingBooking, setPendingBooking] = useState<{
+    id: number;
+    code: string;
+    total: number;
+  } | null>(null);
+  const [paymentAttempt, setPaymentAttempt] = useState<{
+    txnCode: string;
+    method: PhuongThucThanhToan;
+    idempotencyKey: string;
+  } | null>(null);
+
   // OTP Modal states
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [currentTxnCode, setCurrentTxnCode] = useState("");
   const [currentBookingCode, setCurrentBookingCode] = useState("");
+  const [otpExpiresAt, setOtpExpiresAt] = useState<number | undefined>(undefined);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [isResendingOtp, setIsResendingOtp] = useState(false);
   const [otpError, setOtpError] = useState("");
+
+  useEffect(() => {
+    if (!resumeCode) {
+      setIsLoadingResume(false);
+      return;
+    }
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      setIsLoadingResume(false);
+      setResumeError("Vui lòng đăng nhập để tiếp tục thanh toán đơn đặt phòng.");
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingResume(true);
+    setResumeError("");
+    apiClient
+      .getBookingDetail(resumeCode)
+      .then(async (bk) => {
+        if (cancelled) return;
+        if (bk.trang_thai !== "PENDING_PAYMENT") {
+          router.replace(`/booking/success/${bk.ma_booking}`);
+          return;
+        }
+        setResumedBooking(bk);
+        setPendingBooking({
+          id: bk.id_dat_phong,
+          code: bk.ma_booking,
+          total: Number(bk.tong_tien),
+        });
+        setCurrentBookingCode(bk.ma_booking);
+        if (bk.khach_o) {
+          setGuestName(bk.khach_o.ho_ten || "");
+          setGuestEmail(bk.khach_o.email || "");
+          setGuestPhone(bk.khach_o.sdt || "");
+          setSpecialNotes(bk.khach_o.ghi_chu_dac_biet || "");
+        }
+        try {
+          const hotel = await apiClient.getHotelById(bk.id_khach_san);
+          if (!cancelled && hotel?.ten_khach_san) {
+            setResumedHotelName(hotel.ten_khach_san);
+          }
+        } catch {
+          // ignore
+        }
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          setResumeError(err?.message || "Không thể tải đơn đặt phòng để tiếp tục thanh toán.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingResume(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resumeCode, authLoading, isAuthenticated, router]);
 
   useEffect(() => {
     if (user) {
@@ -114,64 +210,94 @@ function CheckoutContent() {
       return;
     }
 
+    // Nếu đã có giao dịch cùng phương thức và OTP vẫn còn hiệu lực -> mở lại modal OTP ngay
+    if (
+      pendingBooking &&
+      paymentAttempt &&
+      paymentAttempt.method === paymentMethod &&
+      currentTxnCode &&
+      otpExpiresAt &&
+      otpExpiresAt > Date.now() + 5000
+    ) {
+      setShowOtpModal(true);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      // 1. Tạo đơn đặt phòng qua Booking Service
-      const bookingPayload = {
-        id_khach_san: hotelId,
-        ngay_nhan_phong: checkIn,
-        ngay_tra_phong: checkOut,
-        rooms: [
-          {
-            id_phong: roomId,
-            id_loai_phong: roomTypeId,
-            so_phong: roomNumber,
-            ten_loai_phong: roomTypeName,
-            gia: pricePerNight,
+      // 1. Tạo đơn đặt phòng (chỉ gọi 1 lần; nếu đã tạo thành công trước đó thì tái sử dụng)
+      let activeBooking = pendingBooking;
+      if (!activeBooking) {
+        const bookingPayload = {
+          id_khach_san: hotelId,
+          ngay_nhan_phong: checkIn,
+          ngay_tra_phong: checkOut,
+          rooms: [
+            {
+              id_phong: roomId,
+              id_loai_phong: roomTypeId,
+              so_phong: roomNumber,
+              ten_loai_phong: roomTypeName,
+              gia: pricePerNight,
+            },
+          ],
+          khach_o: {
+            ho_ten: guestName.trim(),
+            email: guestEmail.trim(),
+            sdt: guestPhone.trim(),
+            ghi_chu_dac_biet: specialNotes.trim() || undefined,
           },
-        ],
-        khach_o: {
-          ho_ten: guestName.trim(),
-          email: guestEmail.trim(),
-          sdt: guestPhone.trim(),
-          ghi_chu_dac_biet: specialNotes.trim() || undefined,
-        },
-        id_tai_khoan: user?.id ? Number(user.id) : undefined,
-      };
+          id_tai_khoan: user?.id ? Number(user.id) : undefined,
+        };
 
-      const bookingRes = await apiClient.createBookingOrder(bookingPayload);
-      const bookingCode = bookingRes.ma_booking;
-      const bookingId = bookingRes.id_dat_phong;
+        const bookingRes = await apiClient.createBookingOrder(bookingPayload);
+        activeBooking = {
+          id: bookingRes.id_dat_phong,
+          code: bookingRes.ma_booking,
+          total: Number(bookingRes.tong_tien),
+        };
+        setPendingBooking(activeBooking);
+        setCurrentBookingCode(activeBooking.code);
+      }
 
-      // 2. Tạo giao dịch thanh toán kèm Idempotency-Key
-      const idempotencyKey =
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `checkout_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+      // 2. Tạo giao dịch thanh toán (tái sử dụng nếu cùng phương thức)
+      let txnCode =
+        paymentAttempt && paymentAttempt.method === paymentMethod
+          ? paymentAttempt.txnCode
+          : "";
+      if (!txnCode) {
+        const idempotencyKey =
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `checkout_${activeBooking.id}_${paymentMethod}_${Date.now()}`;
 
-      const paymentRes = await apiClient.createPayment(
-        {
-          id_dat_phong: bookingId,
-          ma_booking: bookingCode,
-          so_tien: bookingRes.tong_tien,
-          phuong_thuc: paymentMethod,
-          ghi_chu: `Thanh toán cho đơn ${bookingCode}`,
-        },
-        idempotencyKey
-      );
+        const paymentRes = await apiClient.createPayment(
+          {
+            id_dat_phong: activeBooking.id,
+            ma_booking: activeBooking.code,
+            so_tien: activeBooking.total,
+            phuong_thuc: paymentMethod,
+            ghi_chu: `Thanh toán cho đơn ${activeBooking.code}`,
+          },
+          idempotencyKey
+        );
 
-      const txnCode = paymentRes.ma_giao_dich_gateway;
+        txnCode = paymentRes.ma_giao_dich_gateway;
+        setPaymentAttempt({ txnCode, method: paymentMethod, idempotencyKey });
+        setCurrentTxnCode(txnCode);
+      }
 
       // 3. Sinh mã OTP và gửi qua RabbitMQ / Notification Service
-      await apiClient.generatePaymentOtp({
+      const otpRes = await apiClient.generatePaymentOtp({
         ma_giao_dich_gateway: txnCode,
         email: guestEmail.trim(),
       });
 
       // 4. Lưu trạng thái và mở Modal OTP
       setCurrentTxnCode(txnCode);
-      setCurrentBookingCode(bookingCode);
+      setCurrentBookingCode(activeBooking.code);
+      setOtpExpiresAt(Date.now() + (otpRes?.expires_in_seconds ?? 180) * 1000);
       setOtpError("");
       setShowOtpModal(true);
     } catch (err: any) {
@@ -212,10 +338,11 @@ function CheckoutContent() {
     setIsResendingOtp(true);
     setOtpError("");
     try {
-      await apiClient.generatePaymentOtp({
+      const otpRes = await apiClient.generatePaymentOtp({
         ma_giao_dich_gateway: currentTxnCode,
         email: guestEmail.trim(),
       });
+      setOtpExpiresAt(Date.now() + (otpRes?.expires_in_seconds ?? 180) * 1000);
     } catch (err: any) {
       console.error("Resend OTP error:", err);
       setOtpError(err.message || "Không thể gửi lại mã OTP. Vui lòng thử lại sau.");
@@ -225,6 +352,34 @@ function CheckoutContent() {
     }
   };
 
+  if (isLoadingResume) {
+    return (
+      <div className="max-w-2xl mx-auto my-20 p-8 text-center space-y-4">
+        <div className="inline-block w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+        <p className="text-sm text-slate-500">Đang tải thông tin đơn đặt phòng...</p>
+      </div>
+    );
+  }
+
+  if (resumeCode && !isAuthenticated && !authLoading) {
+    return (
+      <div className="max-w-2xl mx-auto my-20 p-8 rounded-3xl bg-white border border-amber-200 text-center space-y-4 shadow-sm">
+        <div className="w-16 h-16 rounded-full bg-amber-50 flex items-center justify-center mx-auto text-amber-600">
+          <AlertCircle className="w-8 h-8" />
+        </div>
+        <h1 className="text-xl font-bold text-slate-900">Đăng nhập để tiếp tục thanh toán</h1>
+        <p className="text-sm text-slate-500">{resumeError || "Vui lòng đăng nhập tài khoản đã tạo đơn đặt phòng."}</p>
+        <button
+          type="button"
+          onClick={() => openAuthModal("login")}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs"
+        >
+          Đăng nhập ngay
+        </button>
+      </div>
+    );
+  }
+
   if (!hasValidSelection) {
     return (
       <div className="max-w-2xl mx-auto my-20 p-8 rounded-3xl bg-white border border-amber-200 text-center space-y-4 shadow-sm">
@@ -233,7 +388,7 @@ function CheckoutContent() {
         </div>
         <h1 className="text-xl font-bold text-slate-900">Thiếu thông tin đặt phòng</h1>
         <p className="text-sm text-slate-500">
-          Vui lòng chọn khách sạn, hạng phòng và ngày lưu trú hợp lệ trước khi thanh toán.
+          {resumeError || "Vui lòng chọn khách sạn, hạng phòng và ngày lưu trú hợp lệ trước khi thanh toán."}
         </p>
         <Link
           href="/search"
@@ -251,11 +406,15 @@ function CheckoutContent() {
       {/* Back button */}
       <div>
         <Link
-          href={`/hotels/${hotelId}`}
+          href={
+            resumeCode
+              ? "/my-bookings"
+              : `/hotels/${hotelId}${checkIn && checkOut ? `?check_in=${encodeURIComponent(checkIn)}&check_out=${encodeURIComponent(checkOut)}` : ""}`
+          }
           className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
-          Quay lại thông tin khách sạn
+          {resumeCode ? "Quay lại đơn đặt phòng của tôi" : "Quay lại thông tin khách sạn"}
         </Link>
       </div>
 
@@ -508,10 +667,10 @@ function CheckoutContent() {
                 </div>
                 <div className="flex-1">
                   <p className="text-sm font-bold text-slate-900">
-                    Tiền mặt tại khách sạn (CASH)
+                    Tiền mặt / Xác nhận thanh toán trực tiếp (CASH)
                   </p>
                   <p className="text-xs text-slate-500">
-                    Giữ phòng trước, thanh toán trực tiếp tại quầy lễ tân
+                    Xác thực nhanh bằng OTP để xác nhận giữ phòng và đối soát thanh toán tại khách sạn
                   </p>
                 </div>
               </label>
@@ -576,10 +735,6 @@ function CheckoutContent() {
                 <span className="font-bold text-slate-900">
                   {formatVND(taxAndFee)}
                 </span>
-              </div>
-              <div className="flex items-center justify-between text-emerald-600 font-semibold">
-                <span>Ưu đãi thành viên LuxeStay</span>
-                <span>Miễn phí bữa sáng</span>
               </div>
             </div>
 
@@ -648,6 +803,7 @@ function CheckoutContent() {
       <OtpModal
         isOpen={showOtpModal}
         onClose={() => setShowOtpModal(false)}
+        expiresAt={otpExpiresAt}
         email={guestEmail.trim()}
         txnCode={currentTxnCode}
         bookingCode={currentBookingCode}

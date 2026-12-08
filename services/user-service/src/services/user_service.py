@@ -1,6 +1,7 @@
 from typing import Optional, List
 from sqlalchemy.orm import Session, selectinload
-from sqlalchemy import or_
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
 from src.models import TaiKhoanModel, NguoiDungModel, VaiTroEnum, TrangThaiTaiKhoanEnum
 from src.schemas.user_schema import (
@@ -72,21 +73,18 @@ class UserService:
                 detail="Không tìm thấy tài khoản người dùng.",
             )
 
-        if req.sdt is not None:
-            user.sdt = req.sdt
+        updates = req.model_dump(exclude_unset=True)
+        if "sdt" in updates:
+            user.sdt = updates["sdt"]
 
         p = user.nguoi_dung
         if not p:
             p = NguoiDungModel(id_tai_khoan=user.id_tai_khoan)
             db.add(p)
 
-        if req.ho is not None: p.ho = req.ho
-        if req.ten is not None: p.ten = req.ten
-        if req.ngay_sinh is not None: p.ngay_sinh = req.ngay_sinh
-        if req.gioi_tinh is not None: p.gioi_tinh = req.gioi_tinh
-        if req.dia_chi is not None: p.dia_chi = req.dia_chi
-        if req.avatar is not None: p.avatar = req.avatar
-        if req.cccd is not None: p.cccd = req.cccd
+        for field in ("ho", "ten", "ngay_sinh", "gioi_tinh", "dia_chi", "avatar", "cccd"):
+            if field in updates:
+                setattr(p, field, updates[field])
 
         db.commit()
         db.refresh(user)
@@ -116,9 +114,12 @@ class UserService:
                 TaiKhoanModel.sdt.ilike(kw),
                 NguoiDungModel.ho.ilike(kw),
                 NguoiDungModel.ten.ilike(kw),
+                (func.coalesce(NguoiDungModel.ho, "") + " " + func.coalesce(NguoiDungModel.ten, "")).ilike(kw),
             ]
             if kw_clean.isdigit():
-                conditions.append(TaiKhoanModel.id_tai_khoan == int(kw_clean))
+                numeric_id = int(kw_clean)
+                if numeric_id <= 2_147_483_647:
+                    conditions.append(TaiKhoanModel.id_tai_khoan == numeric_id)
             query = query.join(TaiKhoanModel.nguoi_dung, isouter=True).filter(or_(*conditions))
 
         total = query.count()
@@ -142,7 +143,10 @@ class UserService:
 
     @staticmethod
     def change_user_status(
-        db: Session, user_id: int, new_status: TrangThaiTaiKhoanEnum
+        db: Session,
+        user_id: int,
+        new_status: TrangThaiTaiKhoanEnum,
+        current_admin_id: Optional[int] = None,
     ) -> TaiKhoanResponse:
         user = (
             db.query(TaiKhoanModel)
@@ -155,6 +159,18 @@ class UserService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Không tìm thấy người dùng có ID #{user_id}.",
             )
+
+        if new_status != TrangThaiTaiKhoanEnum.ACTIVE:
+            if current_admin_id is not None and user.id_tai_khoan == current_admin_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Quản trị viên không thể tự khóa tài khoản của chính mình.",
+                )
+            if user.ten_dang_nhap.lower() == "admin" and user.vai_tro == VaiTroEnum.ADMIN:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Không thể khóa tài khoản Quản trị viên hệ thống (admin) mặc định.",
+                )
 
         user.trang_thai = new_status
         db.commit()
@@ -192,17 +208,24 @@ class UserService:
             vai_tro=req.vai_tro,
             trang_thai=TrangThaiTaiKhoanEnum.ACTIVE,
         )
-        db.add(tai_khoan)
-        db.flush()
+        try:
+            db.add(tai_khoan)
+            db.flush()
 
-        nguoi_dung = NguoiDungModel(
-            id_tai_khoan=tai_khoan.id_tai_khoan,
-            ho=req.ho,
-            ten=req.ten,
-        )
-        db.add(nguoi_dung)
-        db.commit()
-        db.refresh(tai_khoan)
+            nguoi_dung = NguoiDungModel(
+                id_tai_khoan=tai_khoan.id_tai_khoan,
+                ho=req.ho,
+                ten=req.ten,
+            )
+            db.add(nguoi_dung)
+            db.commit()
+            db.refresh(tai_khoan)
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tên đăng nhập hoặc email đã tồn tại trong hệ thống.",
+            )
         return UserService._to_response(tai_khoan)
 
     @staticmethod
@@ -345,7 +368,7 @@ class UserService:
                     id_tai_khoan=cust_acc.id_tai_khoan,
                     ho="Tran",
                     ten="Khach Hang",
-                    gioi_tinh="Nu",
+                    gioi_tinh="Nữ",
                     dia_chi="TP. Ho Chi Minh, Viet Nam",
                 )
                 db.add(profile_cust)

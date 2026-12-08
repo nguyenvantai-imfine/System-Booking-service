@@ -23,7 +23,7 @@ BEGIN
         id_khach_san INT NOT NULL,
         ngay_nhan_phong DATE NOT NULL,
         ngay_tra_phong DATE NOT NULL,
-        tien_phong DECIMAL(18, 2) NOT NULL DEFAULT 0,
+        tien_phong DECIMAL(18, 2) NULL DEFAULT 0,
         thue_phi DECIMAL(18, 2) NOT NULL DEFAULT 0,
         tong_tien DECIMAL(18, 2) NOT NULL,
         trang_thai NVARCHAR(20) NOT NULL DEFAULT 'PENDING_PAYMENT',

@@ -125,24 +125,24 @@ export function Footer() {
             </h3>
             <ul className="space-y-2.5 text-sm">
               <li>
-                <a href="#rules" className="hover:text-white transition-colors">
-                  Quy định đặt phòng
-                </a>
+                <Link href="/search" className="hover:text-white transition-colors">
+                  Khám phá & đặt phòng
+                </Link>
               </li>
               <li>
-                <a href="#refund" className="hover:text-white transition-colors">
-                  Chính sách hoàn tiền
-                </a>
+                <Link href="/my-bookings" className="hover:text-white transition-colors">
+                  Quản lý đơn & hoàn/hủy phòng
+                </Link>
               </li>
               <li>
-                <a href="#privacy" className="hover:text-white transition-colors">
-                  Bảo mật thông tin
-                </a>
+                <Link href="/profile" className="hover:text-white transition-colors">
+                  Hồ sơ & bảo mật tài khoản
+                </Link>
               </li>
               <li>
-                <a href="#faq" className="hover:text-white transition-colors">
-                  Câu hỏi thường gặp
-                </a>
+                <Link href="/notifications" className="hover:text-white transition-colors">
+                  Trung tâm thông báo hỗ trợ
+                </Link>
               </li>
             </ul>
           </div>

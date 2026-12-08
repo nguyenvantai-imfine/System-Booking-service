@@ -61,6 +61,10 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
     label: "Đã hủy",
     className: "bg-rose-50 text-rose-700 border-rose-200",
   },
+  REFUNDED: {
+    label: "Đã hoàn tiền",
+    className: "bg-purple-50 text-purple-700 border-purple-200",
+  },
 };
 
 const HOTEL_STATUS_BADGE: Record<string, { label: string; className: string }> = {
@@ -117,6 +121,7 @@ export default function AdminDashboardPage() {
     confirmedBookings: 0,
     completedBookings: 0,
     cancelledBookings: 0,
+    refundedBookings: 0,
     totalRevenue: 0,
     todayRevenue: 0,
     monthRevenue: null as number | null,
@@ -135,7 +140,8 @@ export default function AdminDashboardPage() {
     setPartnerMode(isPartner);
     const storedUser = getStoredAuthUser();
     setPartnerName(
-      storedUser?.profile?.ho_va_ten ||
+      storedUser?.ho_va_ten ||
+        storedUser?.profile?.ho_va_ten ||
         storedUser?.nguoi_dung?.ho_va_ten ||
         storedUser?.ten_dang_nhap ||
         "Đối tác",
@@ -180,7 +186,10 @@ export default function AdminDashboardPage() {
             const allOwnedRooms = roomsList.flatMap((r) =>
               Array.isArray(r.items) ? r.items : [],
             );
-            totalRooms = allOwnedRooms.length;
+            totalRooms = roomsList.reduce(
+              (sum, r) => sum + (typeof r.total === "number" ? r.total : Array.isArray(r.items) ? r.items.length : 0),
+              0,
+            );
             availableRooms = allOwnedRooms.filter((r) => r.trang_thai === "AVAILABLE").length;
             occupiedRooms = allOwnedRooms.filter((r) => r.trang_thai === "OCCUPIED").length;
             maintenanceRooms = allOwnedRooms.filter(
@@ -279,6 +288,7 @@ export default function AdminDashboardPage() {
       let confirmedBookings = 0;
       let completedBookings = 0;
       let cancelledBookings = 0;
+      let refundedBookings = 0;
       let bookingsList: any[] = [];
 
       try {
@@ -300,6 +310,9 @@ export default function AdminDashboardPage() {
         ).length;
         cancelledBookings = bookingsList.filter(
           (b: any) => b.trang_thai === "CANCELLED",
+        ).length;
+        refundedBookings = bookingsList.filter(
+          (b: any) => b.trang_thai === "REFUNDED",
         ).length;
       } catch (e) {
         console.warn("Không thể tải đơn đặt:", e);
@@ -337,6 +350,7 @@ export default function AdminDashboardPage() {
         confirmedBookings,
         completedBookings,
         cancelledBookings,
+        refundedBookings,
         totalRevenue,
         todayRevenue,
         monthRevenue,
@@ -347,6 +361,7 @@ export default function AdminDashboardPage() {
         { name: "Chờ thanh toán", value: pendingBookings },
         { name: "Đã hoàn thành", value: completedBookings },
         { name: "Đã hủy", value: cancelledBookings },
+        { name: "Đã hoàn tiền", value: refundedBookings },
       ].filter((item) => item.value > 0);
       setBookingStatusChart(statusChart);
 

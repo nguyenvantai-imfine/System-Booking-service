@@ -173,9 +173,46 @@ def check_hotel_ownership(hotel_id: int, user: dict) -> None:
         ) from exc
 
 
+def verify_hotel_exists(hotel_id: int) -> None:
+    """Xác minh khách sạn tồn tại trên Hotel Service (chống tạo hạng phòng mồ côi khi Admin thao tác)."""
+    try:
+        hotel_service_url = settings.HOTEL_SERVICE_URL.rstrip("/")
+        if not hotel_service_url:
+            raise ValueError("Hotel Service URL is not configured.")
+        req = urllib.request.Request(
+            f"{hotel_service_url}/hotels/{hotel_id}",
+            headers={"User-Agent": "room-service", "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=3.0) as resp:
+            data = json.loads(resp.read().decode())
+        if not isinstance(data, dict) or data.get("is_deleted") is True:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Không tìm thấy khách sạn #{hotel_id}.",
+            )
+    except HTTPException:
+        raise
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Không tìm thấy khách sạn #{hotel_id}.",
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không thể xác minh tồn tại khách sạn lúc này.",
+        ) from exc
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không thể xác minh tồn tại khách sạn lúc này.",
+        ) from exc
+
+
 __all__ = [
     "get_db",
     "get_current_user_payload",
     "require_partner_or_admin",
     "check_hotel_ownership",
+    "verify_hotel_exists",
 ]

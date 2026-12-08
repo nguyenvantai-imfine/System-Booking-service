@@ -16,7 +16,7 @@ SUITES = [
     "test_gateway_routing_p21_p22.py", "test_available_rooms_p11.py",
     "test_admin_revenue_stats_p34.py", "test_notification_schema_migration.py",
     "test_cors_p07.py", "test_stabilization_security.py",
-    "test_room_price_trust_p12.py",
+    "test_room_price_trust_p12.py", "test_bugfix_regressions.py",
 ]
 
 if __name__ == "__main__":

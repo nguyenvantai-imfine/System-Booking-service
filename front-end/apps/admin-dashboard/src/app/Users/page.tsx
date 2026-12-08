@@ -22,7 +22,7 @@ import {
   ChevronRight,
   User as UserIcon,
 } from "lucide-react";
-import { apiClient, getApiErrorMessage } from "@/lib/api";
+import { apiClient, getApiErrorMessage, getStoredAuthUser } from "@/lib/api";
 import type {
   TaiKhoanResponse,
   VaiTro,
@@ -49,6 +49,9 @@ export default function UsersPage() {
   // Trạng thái giao diện
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const currentAuthUser = getStoredAuthUser();
   const [toastMessage, setToastMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -92,6 +95,7 @@ export default function UsersPage() {
   const fetchUsers = useCallback(async () => {
     setIsLoading(true);
     setError(null);
+    setErrorStatus(null);
     try {
       const res = await apiClient.getAdminUsers({
         page,
@@ -106,6 +110,7 @@ export default function UsersPage() {
       setTotal(res.total);
       setTotalPages(res.total_pages || 1);
     } catch (err: any) {
+      setErrorStatus(err?.statusCode ?? null);
       if (err?.statusCode === 401) {
         setError(
           "Phiên đăng nhập đã hết hạn hoặc bạn chưa đăng nhập với vai trò Quản trị viên."
@@ -138,9 +143,10 @@ export default function UsersPage() {
   };
 
   const executeStatusChange = async () => {
-    if (!statusConfirm) return;
+    if (!statusConfirm || isUpdatingStatus) return;
     const { user, nextStatus } = statusConfirm;
     const actionText = nextStatus === "LOCKED" ? "khóa" : "mở khóa";
+    setIsUpdatingStatus(true);
 
     try {
       await apiClient.changeUserStatus(user.id_tai_khoan, nextStatus);
@@ -157,6 +163,8 @@ export default function UsersPage() {
         text: msg,
       });
       setStatusConfirm(null);
+    } finally {
+      setIsUpdatingStatus(false);
     }
   };
 
@@ -315,12 +323,21 @@ export default function UsersPage() {
             <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" />
             <span>{error}</span>
           </div>
-          <button
-            onClick={() => router.push("/login")}
-            className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition"
-          >
-            Đến trang Đăng Nhập
-          </button>
+          {errorStatus === 401 ? (
+            <button
+              onClick={() => router.push("/login")}
+              className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition"
+            >
+              Đến trang Đăng Nhập
+            </button>
+          ) : (
+            <button
+              onClick={() => fetchUsers()}
+              className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition"
+            >
+              Thử lại
+            </button>
+          )}
         </div>
       )}
 
@@ -437,7 +454,10 @@ export default function UsersPage() {
                       .filter(Boolean)
                       .join(" ") || user.ten_dang_nhap;
 
-                  const isLocked = user.trang_thai === "LOCKED";
+                  const isActive = user.trang_thai === "ACTIVE";
+                  const isProtectedAdmin =
+                    user.ten_dang_nhap.toLowerCase() === "admin" ||
+                    user.id_tai_khoan === currentAuthUser?.id_tai_khoan;
 
                   return (
                     <tr
@@ -479,11 +499,13 @@ export default function UsersPage() {
                         {getStatusBadge(user.trang_thai)}
                       </td>
                       <td className="px-5 py-4 text-slate-500 text-xs">
-                        {new Date(user.ngay_tao).toLocaleDateString("vi-VN", {
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                        })}
+                        {user.ngay_tao
+                          ? new Date(user.ngay_tao).toLocaleDateString("vi-VN", {
+                              day: "2-digit",
+                              month: "2-digit",
+                              year: "numeric",
+                            })
+                          : "—"}
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center justify-center gap-1.5">
@@ -497,20 +519,27 @@ export default function UsersPage() {
                           </button>
 
                           {/* Nút Khóa / Mở Khóa */}
-                          {isLocked ? (
+                          {!isActive ? (
                             <button
                               onClick={() => handleToggleStatus(user)}
-                              title="Mở khóa tài khoản"
-                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition" aria-label="Mở khóa tài khoản"
+                              title={user.trang_thai === "INACTIVE" ? "Kích hoạt tài khoản" : "Mở khóa tài khoản"}
+                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition"
+                              aria-label={user.trang_thai === "INACTIVE" ? "Kích hoạt tài khoản" : "Mở khóa tài khoản"}
                             >
                               <Unlock className="w-3.5 h-3.5" />
-                              <span>Mở Khóa</span>
+                              <span>{user.trang_thai === "INACTIVE" ? "Kích hoạt" : "Mở Khóa"}</span>
                             </button>
                           ) : (
                             <button
                               onClick={() => handleToggleStatus(user)}
-                              title="Khóa tài khoản"
-                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition" aria-label="Khóa tài khoản"
+                              disabled={isProtectedAdmin}
+                              title={
+                                isProtectedAdmin
+                                  ? "Không thể khóa tài khoản quản trị hiện tại hoặc admin mặc định"
+                                  : "Khóa tài khoản"
+                              }
+                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+                              aria-label="Khóa tài khoản"
                             >
                               <Lock className="w-3.5 h-3.5" />
                               <span>Khóa</span>
@@ -815,13 +844,14 @@ export default function UsersPage() {
                   onChange={(e) =>
                     setNewUserForm({
                       ...newUserForm,
-                      vai_tro: e.target.value as "CUSTOMER" | "PARTNER",
+                      vai_tro: e.target.value as VaiTro,
                     })
                   }
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" id="users-field-6"
                 >
                   <option value="CUSTOMER">Khách hàng (CUSTOMER)</option>
                   <option value="PARTNER">Chủ khách sạn (PARTNER)</option>
+                  <option value="ADMIN">Quản trị viên (ADMIN)</option>
                 </select>
               </div>
 

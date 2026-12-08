@@ -181,10 +181,12 @@ class HotelService:
                 sdt_nguoi_lien_he=hotel_in.sdt_nguoi_lien_he,
             )
 
-            # Hình ảnh kèm theo
-            for idx, anh in enumerate(hotel_in.hinh_anh or []):
-                # Đảm bảo chỉ có đúng 1 ảnh chính
-                la_anh_chinh = anh.la_anh_chinh and idx == 0
+            # Hình ảnh kèm theo (đảm bảo tối đa 1 ảnh chính)
+            has_primary = False
+            for anh in hotel_in.hinh_anh or []:
+                la_anh_chinh = bool(anh.la_anh_chinh and not has_primary)
+                if la_anh_chinh:
+                    has_primary = True
                 db_hotel.hinh_anh.append(
                     HinhAnhKhachSanModel(
                         duong_dan_anh=anh.duong_dan_anh,
@@ -276,6 +278,7 @@ class HotelService:
     ) -> dict:
         query = (
             db.query(KhachSanModel)
+            .options(selectinload(KhachSanModel.hinh_anh))
             .filter(
                 KhachSanModel.id_tai_khoan == partner_id,
                 KhachSanModel.is_deleted == False,
@@ -311,6 +314,11 @@ class HotelService:
             update_data = hotel_in.model_dump(exclude_unset=True)
             # Không cho phép thay đổi id_tai_khoan qua update
             update_data.pop("id_tai_khoan", None)
+            if update_data.get("trang_thai") == TrangThaiKhachSan.DA_XOA:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Không thể đặt trạng thái DA_XOA qua cập nhật. Hãy dùng endpoint DELETE /{id}.",
+                )
             role = str(getattr(partner_id, "role", "PARTNER")).upper()
             if role != "ADMIN" and "trang_thai" in update_data:
                 if hotel.trang_thai == TrangThaiKhachSan.CHO_DUYET or update_data["trang_thai"] == TrangThaiKhachSan.CHO_DUYET:
@@ -353,7 +361,10 @@ class HotelService:
             )
 
         role = str(getattr(partner_id, "role", "PARTNER")).upper()
-        if role != "ADMIN" and hotel.trang_thai == TrangThaiKhachSan.CHO_DUYET:
+        if role != "ADMIN" and (
+            hotel.trang_thai == TrangThaiKhachSan.CHO_DUYET
+            or trang_thai == TrangThaiKhachSan.CHO_DUYET
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Khách sạn đang chờ Quản trị viên (Admin) phê duyệt. Đối tác không thể tự kích hoạt hoặc đổi trạng thái.",
@@ -485,7 +496,11 @@ class SearchService:
         """
         from sqlalchemy import or_
 
-        query = db.query(KhachSanModel).filter(KhachSanModel.is_deleted == False)
+        query = (
+            db.query(KhachSanModel)
+            .options(selectinload(KhachSanModel.hinh_anh))
+            .filter(KhachSanModel.is_deleted == False)
+        )
 
         # Mặc định chỉ trả về khách sạn đang hoạt động (khi không lọc theo trạng thái)
         if trang_thai:
@@ -499,6 +514,8 @@ class SearchService:
                 or_(
                     KhachSanModel.ten_khach_san.ilike(pattern),
                     KhachSanModel.dia_chi.ilike(pattern),
+                    KhachSanModel.ten_nguoi_lien_he.ilike(pattern),
+                    KhachSanModel.thanh_pho.ilike(pattern),
                 )
             )
 
@@ -568,21 +585,27 @@ class ImageService:
 
         try:
             created: List[HinhAnhKhachSanModel] = []
+            # Nếu batch có ít nhất 1 ảnh chính, bỏ cờ ảnh cũ 1 lần và chỉ giữ ảnh chính đầu tiên trong batch
+            has_primary_in_batch = any(anh.la_anh_chinh for anh in images_in)
+            if has_primary_in_batch:
+                await run_in_threadpool(
+                    lambda: db.query(HinhAnhKhachSanModel).filter(
+                        HinhAnhKhachSanModel.id_khach_san == id_khach_san,
+                        HinhAnhKhachSanModel.la_anh_chinh == True,
+                    ).update({"la_anh_chinh": False})
+                )
+
+            primary_assigned = False
             for anh in images_in:
-                # Nếu ảnh này được đánh dấu la_anh_chinh, bỏ cờ tất cả ảnh cũ trước
-                if anh.la_anh_chinh:
-                    await run_in_threadpool(
-                        lambda: db.query(HinhAnhKhachSanModel).filter(
-                            HinhAnhKhachSanModel.id_khach_san == id_khach_san,
-                            HinhAnhKhachSanModel.la_anh_chinh == True,
-                        ).update({"la_anh_chinh": False})
-                    )
+                la_anh_chinh = bool(anh.la_anh_chinh and not primary_assigned)
+                if la_anh_chinh:
+                    primary_assigned = True
 
                 new_image = HinhAnhKhachSanModel(
                     id_khach_san=id_khach_san,
                     duong_dan_anh=anh.duong_dan_anh,
                     loai_anh=anh.loai_anh,
-                    la_anh_chinh=anh.la_anh_chinh,
+                    la_anh_chinh=la_anh_chinh,
                     thu_tu=anh.thu_tu,
                 )
                 db.add(new_image)
