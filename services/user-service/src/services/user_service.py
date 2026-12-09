@@ -10,9 +10,10 @@ from src.schemas.user_schema import (
     TaiKhoanResponse,
     UserPaginatedResponse,
     UserActionResponse,
+    ChangePasswordRequest,
 )
 from src.schemas.auth_schema import RegisterRequest
-from src.core.security import hash_password
+from src.core.security import hash_password, verify_password
 
 class UserService:
 
@@ -89,6 +90,32 @@ class UserService:
         db.commit()
         db.refresh(user)
         return UserService._to_response(user)
+
+    @staticmethod
+    def change_password(db: Session, user_id: int, req: ChangePasswordRequest) -> UserActionResponse:
+        user = db.query(TaiKhoanModel).filter(TaiKhoanModel.id_tai_khoan == user_id).first()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy tài khoản người dùng.",
+            )
+        if not verify_password(req.mat_khau_cu, user.mat_khau_hash):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mật khẩu hiện tại không chính xác.",
+            )
+        if req.mat_khau_moi == req.mat_khau_cu:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mật khẩu mới phải khác mật khẩu hiện tại.",
+            )
+        user.mat_khau_hash = hash_password(req.mat_khau_moi)
+        db.commit()
+        return UserActionResponse(
+            message="Đổi mật khẩu thành công.",
+            id_tai_khoan=user.id_tai_khoan,
+            success=True,
+        )
 
     @staticmethod
     def get_users_admin(
@@ -176,6 +203,32 @@ class UserService:
         db.commit()
         db.refresh(user)
         return UserService._to_response(user)
+
+    @staticmethod
+    def change_password(db: Session, user_id: int, req: ChangePasswordRequest) -> UserActionResponse:
+        user = db.query(TaiKhoanModel).filter(TaiKhoanModel.id_tai_khoan == user_id).first()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy tài khoản người dùng.",
+            )
+        if not verify_password(req.mat_khau_cu, user.mat_khau_hash):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mật khẩu hiện tại không chính xác.",
+            )
+        if req.mat_khau_moi == req.mat_khau_cu:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mật khẩu mới phải khác mật khẩu hiện tại.",
+            )
+        user.mat_khau_hash = hash_password(req.mat_khau_moi)
+        db.commit()
+        return UserActionResponse(
+            message="Đổi mật khẩu thành công.",
+            id_tai_khoan=user.id_tai_khoan,
+            success=True,
+        )
 
     @staticmethod
     def admin_create_user(db: Session, req: RegisterRequest) -> TaiKhoanResponse:

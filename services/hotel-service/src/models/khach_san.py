@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Enum
+from sqlalchemy import Column, Integer, String, Unicode, Float, DateTime, Boolean, Enum
 from sqlalchemy.orm import relationship
 from src.core.database import Base
 
@@ -24,7 +24,7 @@ class KhachSanModel(Base):
     def id_chu_so_huu(self, value: int) -> None:
         self.id_tai_khoan = value
 
-    ten_khach_san = Column(String(255), nullable=False, index=True)
+    ten_khach_san = Column(Unicode(255), nullable=False, index=True)
     email_khach_san = Column(String(100), nullable=True)
     sdt_khach_san = Column(String(20), nullable=True)
     
@@ -37,18 +37,18 @@ class KhachSanModel(Base):
     )
     
     # Quản lý địa chỉ chi tiết và tọa độ địa lý
-    dia_chi = Column(String(255), nullable=True)
-    phuong_xa = Column(String(100), nullable=True)
-    quan_huyen = Column(String(100), nullable=True, index=True)
-    thanh_pho = Column(String(100), nullable=True, index=True)
-    tinh = Column(String(100), nullable=True, index=True)
-    quoc_gia = Column(String(100), nullable=True, default="Việt Nam")
+    dia_chi = Column(Unicode(255), nullable=True)
+    phuong_xa = Column(Unicode(100), nullable=True)
+    quan_huyen = Column(Unicode(100), nullable=True, index=True)
+    thanh_pho = Column(Unicode(100), nullable=True, index=True)
+    tinh = Column(Unicode(100), nullable=True, index=True)
+    quoc_gia = Column(Unicode(100), nullable=True, default="Việt Nam")
     kinh_do = Column(Float, nullable=True)   # Longitude
     vi_do = Column(Float, nullable=True)     # Latitude
     ma_buu_chinh = Column(String(20), nullable=True)
 
     # Thông tin người quản lý / liên hệ đại diện của khách sạn
-    ten_nguoi_lien_he = Column(String(100), nullable=True)
+    ten_nguoi_lien_he = Column(Unicode(100), nullable=True)
     sdt_nguoi_lien_he = Column(String(20), nullable=True)
 
     # Quản lý mốc thời gian (Audit timestamps)

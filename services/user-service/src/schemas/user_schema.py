@@ -50,3 +50,7 @@ class UserActionResponse(BaseModel):
     id_tai_khoan: Optional[int] = None
     success: bool = True
 
+class ChangePasswordRequest(BaseModel):
+    mat_khau_cu: str = Field(..., min_length=1)
+    mat_khau_moi: str = Field(..., min_length=6, max_length=128)
+

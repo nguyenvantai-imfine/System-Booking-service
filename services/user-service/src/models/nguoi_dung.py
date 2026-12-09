@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Unicode, Date, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from src.core.database import Base
 
@@ -15,11 +15,11 @@ class NguoiDungModel(Base):
         index=True,
     )
 
-    ho = Column(String(50), nullable=True)
-    ten = Column(String(50), nullable=True)
+    ho = Column(Unicode(50), nullable=True)
+    ten = Column(Unicode(50), nullable=True)
     ngay_sinh = Column(Date, nullable=True)
-    gioi_tinh = Column(String(10), nullable=True) # Nam, Nữ, Khác
-    dia_chi = Column(String(255), nullable=True)
+    gioi_tinh = Column(Unicode(10), nullable=True) # Nam, Nữ, Khác
+    dia_chi = Column(Unicode(255), nullable=True)
     avatar = Column(String(500), nullable=True)
     cccd = Column(String(20), nullable=True)
 

@@ -68,6 +68,8 @@ services:
       ADMIN_ACCOUNT_ID: ${ADMIN_ACCOUNT_ID:-1}
       ADMIN_NOTIFICATION_EMAIL: ${ADMIN_NOTIFICATION_EMAIL:-admin@hotel.com}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000","http://localhost:3001","http://127.0.0.1:3000","http://127.0.0.1:3001"]}
+    volumes:
+    - hotel_uploads:/app/uploads
     healthcheck:
       test:
       - CMD
@@ -106,6 +108,8 @@ services:
       ACCESS_TOKEN_EXPIRE_MINUTES: '60'
       REFRESH_TOKEN_EXPIRE_DAYS: '7'
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000","http://localhost:3001","http://127.0.0.1:3000","http://127.0.0.1:3001"]}
+    volumes:
+    - user_uploads:/app/uploads
     healthcheck:
       test:
       - CMD
@@ -422,6 +426,10 @@ volumes:
   mssql_data:
     driver: local
   rabbitmq_data:
+    driver: local
+  hotel_uploads:
+    driver: local
+  user_uploads:
     driver: local
 networks:
   default: {}

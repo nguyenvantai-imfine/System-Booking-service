@@ -241,6 +241,73 @@ class BugfixRegressionTests(unittest.TestCase):
                 bs_mod.BookingService._verify_hotel_is_active(5)
         self.assertEqual(ctx.exception.status_code, 400)
 
+    def test_image_upload_validation_and_serving(self):
+        import tempfile
+        from fastapi import UploadFile
+        from fastapi import HTTPException
+        from io import BytesIO
+
+        png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+        bad_bytes = b"<script>alert(1)</script>"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            users_mod = _load_module("services/user-service", "src.api.v1.endpoints.users")
+            with patch.object(users_mod, "UPLOAD_DIR", Path(tmp) / "avatars"):
+                bad_file = UploadFile(filename="xss.html", file=BytesIO(bad_bytes))
+                with self.assertRaises(HTTPException) as ctx:
+                    asyncio.run(users_mod.upload_my_avatar(bad_file, MagicMock()))
+                self.assertEqual(ctx.exception.status_code, 400)
+
+                ok_file = UploadFile(filename="avatar.png", file=BytesIO(png_bytes))
+                res = asyncio.run(users_mod.upload_my_avatar(ok_file, MagicMock()))
+                self.assertTrue(res["url"].startswith("/api/v1/users/uploads/avatars/"))
+                fname = res["url"].rsplit("/", 1)[-1]
+                served = users_mod.get_uploaded_avatar(fname)
+                self.assertEqual(served.media_type, "image/png")
+                with self.assertRaises(HTTPException) as trav:
+                    users_mod.get_uploaded_avatar("..%2fetc%2fpasswd")
+                self.assertEqual(trav.exception.status_code, 404)
+
+            images_mod = _load_module("services/hotel-service", "src.api.v1.endpoints.images")
+            with patch.object(images_mod, "UPLOAD_DIR", Path(tmp) / "hotels"):
+                bad_hotel_file = UploadFile(filename="evil.svg", file=BytesIO(b"<svg></svg>"))
+                with self.assertRaises(HTTPException) as ctx2:
+                    asyncio.run(images_mod.upload_hotel_image(bad_hotel_file, 2))
+                self.assertEqual(ctx2.exception.status_code, 400)
+
+                ok_hotel_file = UploadFile(filename="hotel.png", file=BytesIO(png_bytes))
+                res2 = asyncio.run(images_mod.upload_hotel_image(ok_hotel_file, 2))
+                self.assertTrue(res2["url"].startswith("/api/v1/hotels/uploads/"))
+                fname2 = res2["url"].rsplit("/", 1)[-1]
+                served2 = images_mod.get_uploaded_hotel_image(fname2)
+                self.assertEqual(served2.media_type, "image/png")
+
+    def test_hotel_search_uses_unicode_columns_and_normalizes_city_prefix(self):
+        from sqlalchemy import Unicode, create_engine
+        from sqlalchemy.orm import sessionmaker
+        from sqlalchemy.pool import StaticPool
+
+        ks_mod = _load_module("services/hotel-service", "src.models.khach_san")
+        self.assertIsInstance(ks_mod.KhachSanModel.thanh_pho.type, Unicode)
+        self.assertIsInstance(ks_mod.KhachSanModel.ten_khach_san.type, Unicode)
+
+        db_mod = importlib.import_module("src.core.database")
+        hs_mod = importlib.import_module("src.services.hotel_service")
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        db_mod.Base.metadata.create_all(engine)
+        Session = sessionmaker(bind=engine)
+        with Session() as db:
+            db.add_all([
+                ks_mod.KhachSanModel(id_tai_khoan=2, ten_khach_san="LuxeStay Heritage Hà Nội", thanh_pho="Hà Nội", tinh="Hà Nội"),
+                ks_mod.KhachSanModel(id_tai_khoan=2, ten_khach_san="LuxeStay Saigon Riverside", thanh_pho="Hồ Chí Minh", tinh="Hồ Chí Minh"),
+            ])
+            db.commit()
+            hn = asyncio.run(hs_mod.SearchService.search(db, city="Hà Nội"))
+            self.assertEqual(hn["total"], 1)
+            hcm = asyncio.run(hs_mod.SearchService.search(db, city="TP. Hồ Chí Minh"))
+            self.assertEqual(hcm["total"], 1)
+        engine.dispose()
+
 
 if __name__ == "__main__":
     unittest.main()

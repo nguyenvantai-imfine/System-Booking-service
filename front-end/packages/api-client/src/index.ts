@@ -144,14 +144,22 @@ export class ApiClient {
     return this.refreshPromise;
   }
 
+  private resolveUploadedUrl(path: string): string {
+    if (/^https?:\/\//i.test(path)) return path;
+    const base = this.gatewayUrl || this.baseUrl;
+    const origin = base.replace(/\/api\/v1\/?$/, "");
+    return `${origin}${path.startsWith("/") ? "" : "/"}${path}`;
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
     customBaseUrl?: string,
     retried = false
   ): Promise<T> {
+    const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
     const headers: Record<string, string> = {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...(options.headers as Record<string, string>),
     };
 
@@ -302,6 +310,28 @@ export class ApiClient {
     );
   }
 
+  public async uploadMyAvatar(file: File): Promise<{ url: string }> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await this.request<{ url: string }>(
+      "/users/me/avatar/upload",
+      { method: "POST", body: formData },
+      this.userServiceUrl
+    );
+    return { url: this.resolveUploadedUrl(res.url) };
+  }
+
+  public async changePassword(data: {
+    mat_khau_cu: string;
+    mat_khau_moi: string;
+  }): Promise<{ message: string; success: boolean }> {
+    return this.request<{ message: string; success: boolean }>(
+      "/users/me/password",
+      { method: "PUT", body: JSON.stringify(data) },
+      this.userServiceUrl
+    );
+  }
+
   public async getAdminUsers(
     params?: GetUsersAdminParams
   ): Promise<UserPaginatedResponse> {
@@ -418,6 +448,16 @@ export class ApiClient {
 
   public async createHotel(data: CreateHotelInput): Promise<KhachSanDetail> {
     return this.post<KhachSanDetail>("/hotels/", data);
+  }
+
+  public async uploadHotelImage(file: File): Promise<{ url: string }> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await this.request<{ url: string }>(
+      "/hotels/images/upload",
+      { method: "POST", body: formData }
+    );
+    return { url: this.resolveUploadedUrl(res.url) };
   }
 
   public async updateHotel(

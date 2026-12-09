@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Pencil,
   ImagePlus,
+  Upload,
   Star,
   Clock,
   Sparkles,
@@ -127,6 +128,7 @@ export default function HotelsPage() {
   const [customAmenity, setCustomAmenity] = useState("");
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [photoInput, setPhotoInput] = useState("");
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
 
   // ── Modal Sửa thông tin khách sạn ───────────────────────────────────────────
   const [editingHotel, setEditingHotel] = useState<KhachSanDetail | null>(null);
@@ -516,6 +518,34 @@ export default function HotelsPage() {
 
   const removePhoto = (idx: number) => {
     setPhotoUrls((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handlePhotoFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (files.length === 0) return;
+
+    const invalid = files.find((f) => !f.type.startsWith("image/") || f.size > 5 * 1024 * 1024);
+    if (invalid) {
+      setFormError(
+        !invalid.type.startsWith("image/")
+          ? `Tệp "${invalid.name}" không phải hình ảnh hợp lệ.`
+          : `Ảnh "${invalid.name}" vượt quá giới hạn 5MB.`,
+      );
+      return;
+    }
+
+    setFormError(null);
+    setUploadingPhotos(true);
+    try {
+      const uploaded = await Promise.all(files.map((file) => apiClient.uploadHotelImage(file)));
+      const urls = uploaded.map((u) => u.url);
+      setPhotoUrls((prev) => Array.from(new Set([...prev, ...urls])));
+    } catch (err: unknown) {
+      setFormError(getApiErrorMessage(err, "Tải ảnh từ máy thất bại."));
+    } finally {
+      setUploadingPhotos(false);
+    }
   };
 
   const openAddModal = () => {
@@ -1416,6 +1446,32 @@ export default function HotelsPage() {
                 </button>
               </div>
 
+              <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40">
+                <label
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl cursor-pointer shadow-xs transition-colors ${
+                    uploadingPhotos ? "opacity-60 pointer-events-none" : ""
+                  }`}
+                >
+                  {uploadingPhotos ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4" />
+                  )}
+                  <span>{uploadingPhotos ? "Đang tải ảnh lên..." : "Tải ảnh từ máy"}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    multiple
+                    onChange={handlePhotoFilesUpload}
+                    disabled={uploadingPhotos}
+                    className="hidden"
+                  />
+                </label>
+                <span className="text-[11px] text-gray-500">
+                  Chọn 1 hoặc nhiều ảnh (JPG, PNG, WebP, GIF · tối đa 5MB/ảnh)
+                </span>
+              </div>
+
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -1427,7 +1483,7 @@ export default function HotelsPage() {
                       addPhotoUrl();
                     }
                   }}
-                  placeholder="Dán đường dẫn ảnh (https://...)"
+                  placeholder="Hoặc dán đường dẫn ảnh (https://...)"
                   className="flex-1 px-3.5 py-2 text-sm border border-gray-300 rounded-xl outline-none"
                 />
                 <button
@@ -1608,7 +1664,7 @@ export default function HotelsPage() {
 
               <button
                 type="submit"
-                disabled={submittingAdd}
+                disabled={submittingAdd || uploadingPhotos}
                 className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors shadow-sm disabled:opacity-50"
               >
                 {submittingAdd && <Loader2 className="w-4 h-4 animate-spin" />}

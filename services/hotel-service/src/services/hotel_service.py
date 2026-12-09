@@ -520,7 +520,9 @@ class SearchService:
             )
 
         if city:
-            pattern = f"%{city.strip()}%"
+            import re
+            cleaned_city = re.sub(r"^(tp\.?\s*|thành phố\s+|tỉnh\s+)", "", city.strip(), flags=re.IGNORECASE).strip()
+            pattern = f"%{cleaned_city or city.strip()}%"
             query = query.filter(
                 or_(
                     KhachSanModel.thanh_pho.ilike(pattern),

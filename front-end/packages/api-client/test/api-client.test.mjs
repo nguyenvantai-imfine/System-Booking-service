@@ -246,3 +246,42 @@ test("calls refundPayment and updateBookingStatus with expected routes and paylo
   await statusReq.request;
   assert.equal(new URL(statusReq.getUrl()).pathname, "/api/v1/bookings/BK-99/status");
 });
+
+test("uploads avatar and hotel image with FormData and resolves gateway URL", async () => {
+  const calls = [];
+  const module = { exports: {} };
+  const sandbox = {
+    module,
+    exports: module.exports,
+    URLSearchParams,
+    FormData,
+    Blob,
+    require: (specifier) => {
+      if (specifier === "@repo/types") return {};
+      throw new Error(`Unexpected runtime dependency: ${specifier}`);
+    },
+    fetch: async (url, options) => {
+      calls.push({ url, headers: options.headers, isFormData: options.body instanceof FormData });
+      if (url.endsWith("/users/me/avatar/upload")) {
+        return { ok: true, status: 200, json: async () => ({ url: "/api/v1/users/uploads/avatars/a.png" }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ url: "/api/v1/hotels/uploads/b.jpg" }) };
+    },
+  };
+
+  vm.runInNewContext(outputText, sandbox, { filename: "api-client.js" });
+  const client = module.exports.createApiClient({
+    gatewayUrl: "http://localhost:18080/api/v1",
+    getAuthToken: () => "jwt-123",
+  });
+
+  const avatarRes = await client.uploadMyAvatar(new Blob(["x"], { type: "image/png" }));
+  assert.equal(avatarRes.url, "http://localhost:18080/api/v1/users/uploads/avatars/a.png");
+  assert.equal(calls[0].isFormData, true);
+  assert.equal(calls[0].headers["Content-Type"], undefined);
+
+  const hotelRes = await client.uploadHotelImage(new Blob(["y"], { type: "image/jpeg" }));
+  assert.equal(hotelRes.url, "http://localhost:18080/api/v1/hotels/uploads/b.jpg");
+  assert.equal(calls[1].isFormData, true);
+  assert.equal(calls[1].headers["Content-Type"], undefined);
+});

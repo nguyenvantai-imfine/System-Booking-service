@@ -5,14 +5,79 @@ images.py - Endpoints Nhóm 2: Quản lý Hình Ảnh Khách Sạn
   PUT    /hotels/{hotel_id}/images/{image_id}/primary   → Đặt làm ảnh đại diện (chỉ 1 ảnh chính)
   DELETE /hotels/{hotel_id}/images/{image_id}           → Xóa ảnh
 """
+import os
+import re
+import uuid
+from pathlib import Path
 from typing import List
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from src.api.dependencies import get_current_partner_id, get_db
 from src.schemas.hotel_schema import HinhAnhCreate, HinhAnhResponse
 from src.services.hotel_service import ImageService
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR") or (Path(__file__).resolve().parents[4] / "uploads" / "hotels"))
+FILENAME_RE = re.compile(r"^[a-f0-9]{32}\.(jpg|png|gif|webp)$")
+MEDIA_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp"}
+
+
+def _detect_image_ext(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+upload_router = APIRouter(prefix="/hotels", tags=["🖼️ Hình Ảnh Khách Sạn"])
+
+
+@upload_router.post(
+    "/images/upload",
+    summary="Tải ảnh khách sạn từ máy",
+    description="Upload file ảnh (JPG/PNG/WebP/GIF, tối đa 5MB) cho Partner/Admin và trả về đường dẫn ảnh.",
+)
+async def upload_hotel_image(
+    file: UploadFile = File(...),
+    _partner_id: int = Depends(get_current_partner_id),
+):
+    data = await file.read(MAX_IMAGE_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tệp ảnh rỗng.")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ảnh vượt quá giới hạn 5MB.")
+    ext = _detect_image_ext(data)
+    if not ext:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chỉ hỗ trợ tệp ảnh JPG, PNG, WebP hoặc GIF.",
+        )
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid.uuid4().hex}{ext}"
+    (UPLOAD_DIR / filename).write_bytes(data)
+    return {"url": f"/api/v1/hotels/uploads/{filename}"}
+
+
+@upload_router.get(
+    "/uploads/{filename}",
+    summary="Lấy tệp ảnh khách sạn đã tải lên",
+)
+def get_uploaded_hotel_image(filename: str):
+    if not FILENAME_RE.match(filename):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy ảnh.")
+    file_path = UPLOAD_DIR / filename
+    if not file_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy ảnh.")
+    return FileResponse(file_path, media_type=MEDIA_TYPES[file_path.suffix.lower()])
+
 
 router = APIRouter(
     prefix="/hotels/{hotel_id}/images",

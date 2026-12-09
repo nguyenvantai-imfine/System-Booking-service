@@ -1,80 +1,97 @@
 # System-Booking-service / LuxeStay
 
-Hệ thống đặt phòng khách sạn dùng sáu microservice FastAPI, API Gateway FastAPI/httpx,
-hai frontend Next.js, sáu database SQL Server và RabbitMQ.
+Hệ thống đặt phòng khách sạn theo kiến trúc **SOA / Microservices** gồm 6 microservice FastAPI, API Gateway (`FastAPI` + `httpx`), 2 frontend Next.js (`customer-web` và `admin-dashboard`), 6 database SQL Server 2022 và RabbitMQ.
 
-**V6 — 17/11/2026:** toàn bộ stack chạy trong Docker Compose; 79 unittest,
-7 API-client test, 24 nhóm API integration và 8 nhóm lifecycle bổ sung đạt. Đã sửa lỗi
-Admin xác nhận booking bị 401; Chrome kiểm tra đạt 9 thao tác quản trị thực tế cùng
-luồng tìm phòng, checkout/OTP, E-ticket, ảnh QR và lịch sử booking. Lint còn 10 cảnh báo
-tối ưu ảnh, 0 lỗi. Booking 28 và các bản ghi liên quan được giữ nguyên.
-Build được kiểm chứng trên host phục hồi snapshot với legacy builder; môi trường
-Linux sạch/BuildKit mặc định chưa được chứng nhận. Chi tiết giới hạn và bằng chứng:
-[kiến trúc hiện tại](docs/ACTUAL_ARCHITECTURE.md) và [ma trận chức năng](docs/AS_IS_FUNCTION_MATRIX.md).
+**Cập nhật 09/12/2026:** mở rộng phân quyền **Partner Portal** (duyệt khách sạn `CHO_DUYET` → `HOAT_DONG`), hoàn thiện quy trình hủy/hoàn tiền (`REFUNDED`), đối soát IPN `SYNC_FAILED`, đánh dấu đã đọc tất cả thông báo, cập nhật hồ sơ & đổi mật khẩu (`PUT /api/v1/users/me/password`), bộ test `test_bugfix_regressions.py` và seeder dữ liệu demo. Kiểm thử offline hiện tại đạt **16/16 suite backend** (89 unittest + 1 script hợp đồng Gateway), **5/5 package TypeScript check-types** và **13/13 unit test frontend**. *(Lưu ý: các tài liệu trong `docs/` giữ mốc nghiệm thu lịch sử ngày 17–23/11/2026 và chưa chạy lại full Docker/browser acceptance sau các bản cập nhật tháng 12/2026).*
 
-| Thành phần | Port mặc định |
-|---|---:|
-| Hotel / User / Room | 8000 / 8001 / 8002 |
-| Booking / Payment / Notification | 8003 / 8004 / 8005 |
-| Gateway | 8080 |
-| Admin / Customer | 3000 / 3001 |
-| SQL Server | 1433 |
-| RabbitMQ / Management | 5672 / 15672 |
+## Kiến trúc & Cổng dịch vụ
 
-## Khởi tạo môi trường kiểm thử Docker riêng
+| Thành phần | Chức năng chính | Port mặc định | Port Acceptance |
+|---|---|---:|---:|
+| **Hotel Service** | Danh mục khách sạn, ảnh, tiện ích, chính sách, duyệt khách sạn | `8000` | `18000` |
+| **User Service** | Đăng ký, đăng nhập JWT + Refresh, hồ sơ, đổi mật khẩu, RBAC (`ADMIN`, `PARTNER`, `CUSTOMER`) | `8001` | `18001` |
+| **Room Service** | Hạng phòng, phòng vật lý, tạo hàng loạt, giá niêm yết & phòng trống | `8002` | `18002` |
+| **Booking Service** | Giữ chỗ 15 phút (`PENDING_PAYMENT`), khóa `sp_getapplock`, tính thuế `Decimal`, xác nhận/hủy/check-out | `8003` | `18003` |
+| **Payment Service** | Tạo giao dịch với `X-Idempotency-Key`, OTP 6 số (SHA-256), IPN sandbox, đối soát & hoàn tiền | `8004` | `18004` |
+| **Notification Service** | Consumer RabbitMQ + REST fallback khử trùng lặp, email (Mock/SMTP) & lịch sử `IN_APP` | `8005` | `18005` |
+| **API Gateway** | Proxy `/api/v1/**`, CORS, `X-Correlation-ID`, `/health`, chặn endpoint nội bộ | `8080` | `18080` |
+| **Admin & Partner Portal** | Next.js quản trị hệ thống (`ADMIN`) và quản lý khách sạn/phòng đối tác (`PARTNER`) | `3000` | `13000` |
+| **Customer Web** | Next.js tìm kiếm, đặt phòng, checkout/OTP, E-ticket QR, lịch sử & hồ sơ | `3001` | `13001` |
+| **SQL Server 2022** | 6 database tách biệt (`*_service`) | `1433` | `11433` |
+| **RabbitMQ / UI** | Hàng đợi `notification.*` + DLQ | `5672` / `15672` | `15673` / `15674` |
+
+- Mỗi backend có `/docs` và `/health` (Notification dùng OpenAPI tại `/api/v1/openapi.json`).
+- Mọi API nghiệp vụ từ frontend đi qua Gateway `/api/v1`. Gateway chặn truy cập công khai tới `/api/v1/notifications/internal-send`, `/api/v1/bookings/booked-room-ids`, `/api/v1/bookings/release-expired` và tước `X-Internal-Secret` / `X-Internal-Service-Secret` từ client ngoài.
+
+## Khởi chạy hệ thống
+
+### Cách 1: Docker Compose mặc định
+
+Tạo file `.env` từ `.env.example` (điền `SA_PASSWORD`, `RABBITMQ_PASSWORD`, `JWT_SECRET_KEY`, `INTERNAL_SERVICE_SECRET`), sau đó chạy:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+### Cách 2: Môi trường Docker Acceptance cô lập (khuyên dùng khi kiểm thử / demo)
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/New-DockerTestEnvironment.ps1
 docker compose --env-file .env.acceptance.local -p luxestay-acceptance config --quiet
 docker compose --env-file .env.acceptance.local -p luxestay-acceptance up -d sqlserver rabbitmq db-init
-# Trên host hiện tại đã phục hồi base snapshot:
+# Trên host Windows cần legacy builder (xem docs/DOCKER_RUNBOOK.md):
 powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/Build-Images.ps1 -LegacyBuilder
 docker compose --env-file .env.acceptance.local -p luxestay-acceptance up -d --no-build
 ```
 
-Script tạo secret ngẫu nhiên trong file được Git bỏ qua, không ghi đè `.env` sẵn có.
-Môi trường này dùng port riêng: backend `18000–18005`, Gateway `18080`, Admin `13000`,
-Customer `13001`, SQL `11433`, AMQP `15673`, RabbitMQ UI `15674`.
-SQL và RabbitMQ dùng named volume theo project. Không chạy `down -v`.
+- `New-DockerTestEnvironment.ps1` sinh secret ngẫu nhiên vào `.env.acceptance.local` (được Git bỏ qua, không ghi đè file sẵn có) với `SEED_DEMO_DATA=1`.
+- `db-init` chỉ khởi tạo database chưa tồn tại; database đã có được giữ nguyên. SQL và RabbitMQ dùng named volume theo project — **không chạy `down -v`**.
+- Tài khoản demo mặc định khi `SEED_DEMO_DATA=1` (`services/user-service/database_demo_seed.sql`, mật khẩu `123456`): `admin` (`ADMIN`), `partner1` (`PARTNER`), `customer1` (`CUSTOMER`). Có thể nạp thêm dữ liệu khách sạn/phòng/booking mẫu bằng `infrastructure/sqlserver/seed_demo_data.py`. Không dùng dữ liệu/tài khoản demo cho môi trường ngoài.
 
-`db-init` chỉ khởi tạo database mới. Database đã tồn tại được giữ nguyên và cần
-migration có kiểm soát. Tài khoản demo chỉ được seed khi bật `SEED_DEMO_DATA=1`
-cho database User mới; mặc định là `0`. Không dùng tài khoản demo cho triển khai ngoài.
+### Cách 3: Chạy local trên Windows (không dùng container app)
+
+Chuẩn bị `.env` cho từng service từ `.env.example` tương ứng, đảm bảo SQL Server và RabbitMQ sẵn sàng, sau đó dùng các script hỗ trợ tại root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup-environment.ps1
+powershell -ExecutionPolicy Bypass -File .\init-databases-local.ps1
+powershell -ExecutionPolicy Bypass -File .\start-services-local.ps1
+powershell -ExecutionPolicy Bypass -File .\status-services-local.ps1
+# Dừng toàn bộ tiến trình local đã khởi chạy:
+powershell -ExecutionPolicy Bypass -File .\stop-services-local.ps1
+```
 
 ## Kiểm thử
 
+### Kiểm thử offline (không cần SQL Server / Docker)
+
 ```powershell
 python -m pip install -r requirements.txt
-python test/run_offline_regressions.py
+py -3.11 test/run_offline_regressions.py
+pnpm.cmd --dir front-end run check-types
+node --test front-end/packages/api-client/test/api-client.test.mjs front-end/apps/customer-web/test/hotel-enrichment.test.mjs
+```
+
+- `test/run_offline_regressions.py`: chạy 16 suite độc lập (Auth, RBAC, Price Trust, Routing, CORS, Refund, OTP, Security, Bugfix regressions), hiện đạt **16/16 PASS** (89 unittest + 1 script Gateway).
+- Frontend: `check-types` đạt **5/5 package** (`@repo/ui`, `@repo/types`, `@repo/api-client`, `admin-dashboard`, `customer-web`), unit test đạt **13/13 PASS** (11 case `@repo/api-client` + 2 case `customer-web`).
+
+### Build frontend & kiểm thử tích hợp trên hạ tầng thật
+
+```powershell
 pnpm.cmd --dir front-end --filter customer-web build
 pnpm.cmd --dir front-end --filter admin-dashboard build
-pnpm.cmd --dir front-end --filter '@repo/api-client' test
-node test/check_frontend_servers.mjs
-python test/run_isolated_acceptance.py --allow-test-writes
+powershell -ExecutionPolicy Bypass -File .\run-tests.ps1
 python test/run_isolated_acceptance.py --allow-test-writes --docker
 python test/check_isolated_persistence.py
 ```
 
-Hai lệnh Python cuối chỉ dùng hạ tầng acceptance đã khởi động. Harness xác minh đúng
-SQL container, chạy bảy process Python local tạm thời, giao tiếp HTTP/SQL/RabbitMQ thật,
-dùng email mock trong bộ nhớ và dừng các process do nó tạo. Kết quả không thay thế
-nghiệm thu toàn bộ container hoặc thao tác UI bằng browser.
+- `run-tests.ps1` chạy tuần tự 6 bài test chuyên sâu (`sp_getapplock` concurrency, payment idempotency, OTP SHA-256, email/XSS, `X-Correlation-ID`, Gateway flow).
+- `run_isolated_acceptance.py` và `check_isolated_persistence.py` yêu cầu stack acceptance đang chạy (`11433` / `18080`). Không chạy các script test cũ trực tiếp lên database phát triển.
 
-Không chạy bộ test integration cũ trực tiếp trên database phát triển. Một số script
-cũ dùng database từ `.env` của service; dùng các runner đã cô lập ở trên.
+## Tài liệu tham chiếu
 
-## Tài liệu
-
-- [Nghiệm thu UI/UX Admin Dashboard — 23/11/2026](docs/FINAL_FREEZE_READINESS.md#admin-ui-polish-2026-11-23)
-- [Nghiệm thu và điều kiện đóng băng codebase — 23/11/2026](docs/FINAL_FREEZE_READINESS.md)
-- [Kiến trúc hiện tại, sơ đồ Microservices, luồng nghiệp vụ và giới hạn giao dịch](docs/ACTUAL_ARCHITECTURE.md)
-- [Ma trận chức năng và phạm vi kiểm thử](docs/AS_IS_FUNCTION_MATRIX.md)
-- [Docker runbook, cấu hình, migrations, chạy từng service và demo](docs/DOCKER_RUNBOOK.md)
-
-Mỗi backend có `/docs` và `/health`. API nghiệp vụ đi qua Gateway `/api/v1`.
-Notification dùng OpenAPI `/api/v1/openapi.json`; Gateway không gộp toàn bộ Swagger.
-Gateway không thay thế xác thực/phân quyền trong service và các port backend mặc định
-vẫn được publish cho mục đích phát triển.
-
-Không có rubric cuối kỳ chính thức trong yêu cầu; báo cáo không suy diễn điểm số
-hay tuyên bố hoàn tất dự án khi chưa đủ bằng chứng nghiệm thu.
+- [Kiến trúc hệ thống, sơ đồ Microservices và giới hạn giao dịch](docs/ACTUAL_ARCHITECTURE.md) *(mốc 17/11/2026)*
+- [Ma trận chức năng và phạm vi kiểm thử](docs/AS_IS_FUNCTION_MATRIX.md) *(mốc 17–23/11/2026)*
+- [Docker runbook, cấu hình, migrations và xử lý sự cố build](docs/DOCKER_RUNBOOK.md)
+- [Báo cáo nghiệm thu & điều kiện đóng băng codebase (lịch sử 23/11/2026)](docs/FINAL_FREEZE_READINESS.md)
